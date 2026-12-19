@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#17130f" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><text y=%2250%22 font-size=%2250%22>۞</text></svg>" />
-  <title>تلفاز الزمن الجميل — إذاعة القرآن</title>
+  <title>تلفاز الزمن الجميل — صلاح أبو خاطر</title>
   <style>
     :root {
       color-scheme: dark;
@@ -119,12 +119,24 @@
     .screen-image {
       position: absolute;
       inset: 0;
+      z-index: 3;
       display: grid;
       place-items: center;
       text-align: center;
       padding: 22px;
       transition: opacity .3s ease;
     }
+    #ytPlayer,
+    #ytPlayer iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .television.on .screen-image { opacity: 0; }
 
     .broadcast-card { transform: translateY(-2px); }
     .ornament {
@@ -332,7 +344,6 @@
       line-height: 1.6;
     }
 
-    audio { display: none; }
 
     @media (min-width: 700px) {
       body { gap: 18px; }
@@ -391,19 +402,20 @@
 <body>
   <header class="masthead">
     <h1>تلفاز الزمن الجميل</h1>
-    <p>إذاعة القرآن الكريم · بث متواصل</p>
+    <p>صلاح أبو خاطر · تشغيل مستمر</p>
   </header>
 
   <main class="television off" id="television">
     <section class="screen-bezel" aria-label="شاشة التلفاز">
       <div class="crt" id="crt">
+        <div id="ytPlayer"></div>
         <div class="screen-image">
           <div class="broadcast-card">
             <div class="ornament" aria-hidden="true">۞</div>
-            <h2>إذاعة القرآن الكريم</h2>
-            <div class="station-name" id="stationName">بث قرآني متواصل</div>
+            <h2>صلاح أبو خاطر</h2>
+            <div class="station-name" id="stationName">قائمة تشغيل مستمرة</div>
           </div>
-          <div class="live-bug"><span class="live-dot"></span><span>مباشر</span></div>
+          <div class="live-bug"><span class="live-dot"></span><span>مستمر</span></div>
         </div>
         <div class="off-glass" aria-hidden="true"><span></span></div>
       </div>
@@ -436,19 +448,14 @@
     </div>
   </section>
 
-  <p class="footer-note">شغّل التلفاز أو أطفئه، واضبط الصوت أو مؤقت الإغلاق. البث يستمر من موقعه المباشر ولا توجد أزرار لتغيير المقاطع.</p>
+  <p class="footer-note">شغّل التلفاز أو أطفئه، واضبط الصوت أو مؤقت الإغلاق. تبدأ القائمة من موقعها الزمني المستمر ولا توجد أزرار لتغيير المقاطع أو توقفها.</p>
 
-  <audio id="broadcast" preload="none" playsinline></audio>
+  <script src="https://www.youtube.com/iframe_api"></script>
 
   <script>
-    const stations = [
-      { name: "محمود خليل الحصري", url: "https://live.mp3quran.net:9806/;" },
-      { name: "محمد صديق المنشاوي", url: "https://live.mp3quran.net:9978/;" },
-      { name: "علي جابر", url: "https://live.mp3quran.net:9964/;" }
-    ];
-    const STATION_WINDOW_MS = 30 * 60 * 1000;
+    const PLAYLIST_ID = "PLtw-yKamuH9t2uocC8ZFpZ0497u_ZDJMW";
+    const PLAYLIST_EPOCH = Date.UTC(2026, 0, 1);
     const television = document.getElementById("television");
-    const audio = document.getElementById("broadcast");
     const powerButton = document.getElementById("powerButton");
     const muteButton = document.getElementById("muteButton");
     const volumeText = document.getElementById("volumeText");
@@ -461,73 +468,59 @@
     let isOn = false;
     let isMuted = false;
     let volume = 0.7;
-    let activeStationIndex = -1;
-    let rotationTimeout = null;
+    let player = null;
+    let playlistVideos = [];
+    let durations = [];
+    let probeIndex = 0;
+    let durationsReady = false;
+    let probingTimeout = null;
+    let probingVideoId = null;
+    let syncInterval = null;
+    let playerReady = false;
     let sleepTimeout = null;
     let sleepInterval = null;
     let sleepUntil = 0;
-    let retryTimeout = null;
-
-    function currentStationIndex() {
-      return Math.floor(Date.now() / STATION_WINDOW_MS) % stations.length;
-    }
 
     function setStatus(state, text) {
       statusLine.dataset.state = state;
       statusText.textContent = text;
     }
 
-    function updateAudioLevel() {
-      audio.volume = isOn && !isMuted ? volume : 0;
+    function updatePlayerVolume() {
       volumeText.textContent = `${Math.round(volume * 100).toLocaleString("ar-EG")}٪`;
       muteButton.setAttribute("aria-pressed", String(isMuted));
       muteButton.setAttribute("aria-label", isMuted ? "تشغيل الصوت" : "كتم الصوت");
       muteButton.textContent = isMuted ? "×" : "♪";
-    }
-
-    function playLiveStream() {
-      if (!isOn) return;
-      const stationIndex = currentStationIndex();
-      activeStationIndex = stationIndex;
-      const station = stations[stationIndex];
-      stationName.textContent = `القارئ ${station.name}`;
-      audio.src = station.url;
-      audio.load();
-      audio.play().then(() => {
-        setStatus("on", "بث مباشر");
-      }).catch(() => {
-        setStatus("error", "تعذّر الاتصال بالبث");
-        clearTimeout(retryTimeout);
-        retryTimeout = setTimeout(playLiveStream, 15000);
-      });
-    }
-
-    function scheduleStationRotation() {
-      clearTimeout(rotationTimeout);
-      const untilNextStation = STATION_WINDOW_MS - (Date.now() % STATION_WINDOW_MS);
-      rotationTimeout = setTimeout(() => {
-        const nextIndex = currentStationIndex();
-        if (nextIndex !== activeStationIndex) playLiveStream();
-        scheduleStationRotation();
-      }, untilNextStation + 50);
+      if (!player || typeof player.setVolume !== "function") return;
+      player.setVolume(isOn && !isMuted ? Math.round(volume * 100) : 0);
+      if (isOn && !isMuted) player.unMute();
+      else player.mute();
     }
 
     function powerOn() {
       if (isOn) return;
       isOn = true;
       television.classList.remove("off");
+      television.classList.add("on");
       powerButton.setAttribute("aria-pressed", "true");
       powerButton.setAttribute("aria-label", "إغلاق التلفاز");
-      updateAudioLevel();
-      playLiveStream();
+      updatePlayerVolume();
+      if (playerReady) {
+        syncPlaylistSchedule();
+        setStatus("on", "قائمة مستمرة");
+      } else {
+        setStatus("error", "جاري تحميل القائمة");
+      }
     }
 
     function powerOff() {
       isOn = false;
       television.classList.add("off");
+      television.classList.remove("on");
       powerButton.setAttribute("aria-pressed", "false");
       powerButton.setAttribute("aria-label", "تشغيل التلفاز");
-      updateAudioLevel();
+      updatePlayerVolume();
+      if (playerReady) player.pauseVideo();
       setStatus("off", "التلفاز مغلق");
     }
 
@@ -563,36 +556,156 @@
     powerButton.addEventListener("click", () => isOn ? powerOff() : powerOn());
     muteButton.addEventListener("click", () => {
       isMuted = !isMuted;
-      updateAudioLevel();
+      updatePlayerVolume();
     });
     document.getElementById("volumeDown").addEventListener("click", () => {
       volume = Math.max(0, Math.round((volume - 0.1) * 10) / 10);
       if (volume > 0) isMuted = false;
-      updateAudioLevel();
+      updatePlayerVolume();
     });
     document.getElementById("volumeUp").addEventListener("click", () => {
       volume = Math.min(1, Math.round((volume + 0.1) * 10) / 10);
       isMuted = false;
-      updateAudioLevel();
+      updatePlayerVolume();
     });
 
     timerButtons.forEach((button) => {
       button.addEventListener("click", () => setSleepTimer(Number(button.dataset.minutes)));
     });
 
-    audio.addEventListener("playing", () => {
-      if (isOn) setStatus("on", "بث مباشر");
-    });
-    audio.addEventListener("error", () => {
-      if (!isOn) return;
-      setStatus("error", "إعادة الاتصال بالبث");
-      clearTimeout(retryTimeout);
-      retryTimeout = setTimeout(playLiveStream, 15000);
-    });
+    function collectPlaylist() {
+      playlistVideos = player.getPlaylist();
+      if (!playlistVideos || !playlistVideos.length) {
+        setTimeout(collectPlaylist, 1000);
+        return;
+      }
+      probeIndex = 0;
+      durations = new Array(playlistVideos.length).fill(0);
+      probeNextDuration();
+    }
 
-    stationName.textContent = `القارئ ${stations[currentStationIndex()].name}`;
-    updateAudioLevel();
-    scheduleStationRotation();
+    function probeNextDuration() {
+      if (probeIndex >= playlistVideos.length) {
+        durationsReady = durations.every((duration) => duration > 0);
+        if (durationsReady) {
+          stationName.textContent = "القائمة تشتغل من موقعها الزمني";
+          if (isOn) syncPlaylistSchedule();
+        } else {
+          stationName.textContent = "قائمة تشغيل مستمرة";
+          clearTimeout(probingTimeout);
+          probingTimeout = setTimeout(collectPlaylist, 30000);
+        }
+        return;
+      }
+      clearTimeout(probingTimeout);
+      probingVideoId = playlistVideos[probeIndex];
+      player.cueVideoById({
+        videoId: probingVideoId,
+        startSeconds: 0
+      });
+      probingTimeout = setTimeout(() => {
+        if (probeIndex >= playlistVideos.length) return;
+        probeIndex++;
+        probingVideoId = null;
+        probeNextDuration();
+      }, 3500);
+    }
+
+    function syncPlaylistSchedule() {
+      if (!playerReady || !isOn || !durationsReady || !durations.length) return;
+      const totalDuration = durations.reduce((sum, duration) => sum + duration, 0);
+      if (!totalDuration) return;
+      let position = ((Date.now() - PLAYLIST_EPOCH) / 1000) % totalDuration;
+      if (position < 0) position += totalDuration;
+
+      let index = 0;
+      let seek = position;
+      while (index < durations.length && seek >= durations[index]) {
+        seek -= durations[index];
+        index++;
+      }
+      if (index >= durations.length) {
+        index = 0;
+        seek = 0;
+      }
+
+      const currentIndex = player.getPlaylistIndex();
+      const currentTime = player.getCurrentTime();
+      if (currentIndex !== index || Math.abs(currentTime - seek) > 3) {
+        player.playVideoAt(index);
+        setTimeout(() => {
+          if (isOn && player && typeof player.seekTo === "function") player.seekTo(seek, true);
+        }, 350);
+      }
+      if (typeof player.playVideo === "function") player.playVideo();
+    }
+
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player("ytPlayer", {
+        width: "100%",
+        height: "100%",
+        playerVars: {
+          listType: "playlist",
+          list: PLAYLIST_ID,
+          autoplay: 0,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          iv_load_policy: 3,
+          modestbranding: 1,
+          rel: 0,
+          playsinline: 1,
+          loop: 1
+        },
+        events: {
+          onReady: () => {
+            playerReady = true;
+            player.mute();
+            player.setVolume(0);
+            player.setLoop(true);
+            updatePlayerVolume();
+            player.loadPlaylist({
+              list: PLAYLIST_ID,
+              listType: "playlist",
+              index: 0,
+              startSeconds: 0
+            });
+            setTimeout(() => {
+              player.pauseVideo();
+              collectPlaylist();
+            }, 1200);
+            if (isOn) setStatus("on", "قائمة مستمرة");
+          },
+          onStateChange: (event) => {
+            const cuedVideoId = player.getVideoData ? player.getVideoData().video_id : null;
+            if (probingVideoId &&
+                probeIndex < playlistVideos.length &&
+                event.data === YT.PlayerState.CUED &&
+                cuedVideoId === probingVideoId) {
+              clearTimeout(probingTimeout);
+              const duration = player.getDuration();
+              if (duration > 0) durations[probeIndex] = duration;
+              probeIndex++;
+              probingVideoId = null;
+              setTimeout(probeNextDuration, 250);
+            } else if (event.data === YT.PlayerState.ENDED && isOn) {
+              syncPlaylistSchedule();
+            } else if (event.data === YT.PlayerState.PAUSED && isOn) {
+              syncPlaylistSchedule();
+            }
+          },
+          onError: () => {
+            setStatus("error", "تعذّر تحميل القائمة");
+          }
+        }
+      });
+    }
+
+    updatePlayerVolume();
+    clearInterval(syncInterval);
+    syncInterval = setInterval(() => {
+      if (isOn) syncPlaylistSchedule();
+    }, 30000);
   </script>
 </body>
 </html>
