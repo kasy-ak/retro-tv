@@ -136,7 +136,30 @@
       pointer-events: none;
       z-index: 1;
     }
+    .yt-cleanup {
+      position: absolute;
+      z-index: 2;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: 54px;
+      background: #080908;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s;
+    }
+    .television.on .yt-cleanup { opacity: 1; }
     .television.on .screen-image { opacity: 0; }
+    #ytProbe {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      right: 0;
+      bottom: 0;
+      opacity: 0;
+      pointer-events: none;
+      visibility: visible;
+    }
 
     .broadcast-card { transform: translateY(-2px); }
     .ornament {
@@ -405,10 +428,11 @@
     <p>صلاح أبو خاطر · تشغيل مستمر</p>
   </header>
 
-  <main class="television off" id="television">
+  <main class="television on" id="television">
     <section class="screen-bezel" aria-label="شاشة التلفاز">
       <div class="crt" id="crt">
         <div id="ytPlayer"></div>
+        <div class="yt-cleanup" aria-hidden="true"></div>
         <div class="screen-image">
           <div class="broadcast-card">
             <div class="ornament" aria-hidden="true">۞</div>
@@ -426,13 +450,13 @@
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
       </div>
       <div class="control-group">
-        <button class="knob-button power" id="powerButton" type="button" aria-label="تشغيل التلفاز" aria-pressed="false">⏻</button>
+        <button class="knob-button power" id="powerButton" type="button" aria-label="إغلاق التلفاز" aria-pressed="true">⏻</button>
         <button class="knob-button" id="volumeDown" type="button" aria-label="خفض الصوت">−</button>
         <button class="knob-button" id="muteButton" type="button" aria-label="كتم الصوت" aria-pressed="false">♪</button>
         <button class="knob-button" id="volumeUp" type="button" aria-label="رفع الصوت">+</button>
       </div>
       <div class="readout">
-        <span class="status-line" id="statusLine" data-state="off"><span class="live-dot"></span><strong id="statusText">التلفاز مغلق</strong></span>
+        <span class="status-line" id="statusLine" data-state="on"><span class="live-dot"></span><strong id="statusText">جاري تشغيل القائمة</strong></span>
         <span>الصوت <strong id="volumeText">٧٠٪</strong></span>
       </div>
     </section>
@@ -450,7 +474,8 @@
 
   <p class="footer-note">شغّل التلفاز أو أطفئه، واضبط الصوت أو مؤقت الإغلاق. تبدأ القائمة من موقعها الزمني المستمر ولا توجد أزرار لتغيير المقاطع أو توقفها.</p>
 
-  <script src="https://www.youtube.com/iframe_api"></script>
+  <div id="ytProbe"></div>
+  <script id="youtubeApi" src="https://www.youtube.com/iframe_api"></script>
 
   <script>
     const PLAYLIST_ID = "PLtw-yKamuH9t2uocC8ZFpZ0497u_ZDJMW";
@@ -465,10 +490,11 @@
     const timerStatus = document.getElementById("timerStatus");
     const timerButtons = [...document.querySelectorAll(".timer-button")];
 
-    let isOn = false;
+    let isOn = true;
     let isMuted = false;
     let volume = 0.7;
     let player = null;
+    let probePlayer = null;
     let playlistVideos = [];
     let durations = [];
     let probeIndex = 0;
@@ -581,7 +607,41 @@
       }
       probeIndex = 0;
       durations = new Array(playlistVideos.length).fill(0);
-      probeNextDuration();
+      if (!probePlayer) {
+        probePlayer = new YT.Player("ytProbe", {
+          width: "1",
+          height: "1",
+          host: "https://www.youtube-nocookie.com",
+          playerVars: {
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            iv_load_policy: 3,
+            modestbranding: 1,
+            rel: 0
+          },
+          events: {
+            onReady: probeNextDuration,
+            onStateChange: (event) => {
+              const cuedVideoId = probePlayer.getVideoData ?
+                probePlayer.getVideoData().video_id : null;
+              if (probingVideoId &&
+                  probeIndex < playlistVideos.length &&
+                  event.data === YT.PlayerState.CUED &&
+                  cuedVideoId === probingVideoId) {
+                clearTimeout(probingTimeout);
+                const duration = probePlayer.getDuration();
+                if (duration > 0) durations[probeIndex] = duration;
+                probeIndex++;
+                probingVideoId = null;
+                setTimeout(probeNextDuration, 250);
+              }
+            }
+          }
+        });
+      } else {
+        probeNextDuration();
+      }
     }
 
     function probeNextDuration() {
@@ -599,7 +659,7 @@
       }
       clearTimeout(probingTimeout);
       probingVideoId = playlistVideos[probeIndex];
-      player.cueVideoById({
+      probePlayer.cueVideoById({
         videoId: probingVideoId,
         startSeconds: 0
       });
@@ -644,13 +704,16 @@
       player = new YT.Player("ytPlayer", {
         width: "100%",
         height: "100%",
+        host: "https://www.youtube-nocookie.com",
         playerVars: {
           listType: "playlist",
           list: PLAYLIST_ID,
-          autoplay: 0,
+          autoplay: 1,
+          mute: 1,
           controls: 0,
           disablekb: 1,
           fs: 0,
+          showinfo: 0,
           iv_load_policy: 3,
           modestbranding: 1,
           rel: 0,
@@ -671,24 +734,13 @@
               startSeconds: 0
             });
             setTimeout(() => {
-              player.pauseVideo();
+              if (isOn) player.playVideo();
               collectPlaylist();
             }, 1200);
             if (isOn) setStatus("on", "قائمة مستمرة");
           },
           onStateChange: (event) => {
-            const cuedVideoId = player.getVideoData ? player.getVideoData().video_id : null;
-            if (probingVideoId &&
-                probeIndex < playlistVideos.length &&
-                event.data === YT.PlayerState.CUED &&
-                cuedVideoId === probingVideoId) {
-              clearTimeout(probingTimeout);
-              const duration = player.getDuration();
-              if (duration > 0) durations[probeIndex] = duration;
-              probeIndex++;
-              probingVideoId = null;
-              setTimeout(probeNextDuration, 250);
-            } else if (event.data === YT.PlayerState.ENDED && isOn) {
+            if (event.data === YT.PlayerState.ENDED && isOn) {
               syncPlaylistSchedule();
             } else if (event.data === YT.PlayerState.PAUSED && isOn) {
               syncPlaylistSchedule();
@@ -702,10 +754,13 @@
     }
 
     updatePlayerVolume();
+    window.setTimeout(() => {
+      if (!playerReady) setStatus("error", "تعذّر الوصول إلى YouTube");
+    }, 20000);
     clearInterval(syncInterval);
     syncInterval = setInterval(() => {
       if (isOn) syncPlaylistSchedule();
-    }, 30000);
+    }, 5000);
   </script>
 </body>
 </html>
