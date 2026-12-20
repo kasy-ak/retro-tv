@@ -172,8 +172,10 @@
       object-fit: cover;
       object-position: center;
       display: block;
+      visibility: hidden;
       filter: contrast(1.08) brightness(0.86) saturate(0.92);
     }
+    .channel-transition img.loaded { visibility: visible; }
 
     .crt-effects {
       position: absolute;
@@ -414,8 +416,13 @@
     };
 
     const FALLBACK_PLAYLIST_LENGTH = 114;
+    const SCHEDULES_STORAGE_KEY = "retro-tv-schedules-v1";
+    let schedules = readCachedSchedules();
+    let schedulesReady = false;
+    let schedulesPromise = Promise.resolve();
     const tvFrame = document.getElementById("tvFrame");
     const channelTransition = document.getElementById("channelTransition");
+    const transitionImage = channelTransition.querySelector("img");
     const powerBtn = document.getElementById("powerBtn");
     const powerText = document.getElementById("powerText");
     const muteBtn = document.getElementById("muteBtn");
@@ -444,11 +451,66 @@
     let lastKnownIndex = -1;
     let errorSkipCount = 0;
 
+    function markTransitionImageLoaded() {
+      if (transitionImage.naturalWidth > 0) transitionImage.classList.add("loaded");
+    }
+
+    transitionImage.addEventListener("load", markTransitionImageLoaded);
+    transitionImage.addEventListener("error", () => transitionImage.classList.remove("loaded"));
+    markTransitionImageLoaded();
+
     function selectRandomChannelOnBoot() {
       const keys = Object.keys(CHANNELS);
       const picked = keys[Math.floor(Math.random() * keys.length)];
       activeChannel = picked;
       chButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.channel === picked)));
+    }
+
+    function validScheduleData(data) {
+      if (!data || typeof data !== "object") return {};
+      return Object.fromEntries(
+        Object.entries(CHANNELS)
+          .map(([, channel]) => {
+            const durations = data[channel.playlistId];
+            const valid = Array.isArray(durations) &&
+              durations.length > 0 &&
+              durations.every((duration) => Number.isInteger(duration) && duration > 0);
+            return [channel.playlistId, valid ? durations : null];
+          })
+          .filter(([, durations]) => durations)
+      );
+    }
+
+    function readCachedSchedules() {
+      try {
+        return validScheduleData(JSON.parse(localStorage.getItem(SCHEDULES_STORAGE_KEY) || "{}"));
+      } catch {
+        return {};
+      }
+    }
+
+    async function loadSchedules() {
+      try {
+        const response = await fetch("./schedules.json", { cache: "no-cache" });
+        if (!response.ok) throw new Error(`Schedule request failed: ${response.status}`);
+        const fetched = validScheduleData(await response.json());
+        schedules = { ...schedules, ...fetched };
+        try {
+          localStorage.setItem(SCHEDULES_STORAGE_KEY, JSON.stringify(schedules));
+        } catch {
+          // Storage may be unavailable; the fetched schedules still apply this session.
+        }
+        if (isOn && playerReady && loadedChannel) {
+          const token = ++switchToken;
+          clearPendingTimers();
+          syncInFlight = true;
+          syncToLiveSlot(loadedChannel, token);
+        }
+      } catch {
+        // Use the cached schedules, or the fixed slot duration if neither source is available.
+      } finally {
+        schedulesReady = true;
+      }
     }
 
     function clearPendingTimers() {
@@ -549,10 +611,21 @@
       const ch = CHANNELS[channelKey];
       const count = Math.max(1, listLength || FALLBACK_PLAYLIST_LENGTH);
       const elapsedSec = Math.max(0, Math.floor((Date.now() - ch.epoch) / 1000));
-      const slotNumber = Math.floor(elapsedSec / ch.slotSeconds);
+      const savedDurations = schedules[ch.playlistId];
+      const durations = savedDurations && savedDurations.length === count
+        ? savedDurations
+        : Array(count).fill(ch.slotSeconds);
+      const cycleSeconds = durations.reduce((total, duration) => total + duration, 0);
+      let cyclePosition = elapsedSec % cycleSeconds;
+      for (let index = 0; index < durations.length; index += 1) {
+        if (cyclePosition < durations[index]) {
+          return { index, seek: Math.floor(cyclePosition) };
+        }
+        cyclePosition -= durations[index];
+      }
       return {
-        index: slotNumber % count,
-        seek: elapsedSec % ch.slotSeconds
+        index: 0,
+        seek: 0
       };
     }
 
@@ -608,6 +681,15 @@
 
       if (!playerReady || !player) {
         syncInFlight = false;
+        return;
+      }
+      if (!schedulesReady) {
+        const pendingToken = token;
+        syncInFlight = true;
+        schedulesPromise.then(() => {
+          if (pendingToken !== switchToken || !isOn || activeChannel !== channelKey) return;
+          loadAndStartChannel(channelKey);
+        });
         return;
       }
 
@@ -794,6 +876,7 @@
     }
 
     selectRandomChannelOnBoot();
+    schedulesPromise = loadSchedules();
     const phrases = ["سبحان الله", "الحمد لله", "لا إله إلا الله", "الله أكبر"];
     function updatePhrase() {
       rotatingPhrase.textContent = phrases[Math.floor(Date.now() / 30000) % phrases.length];

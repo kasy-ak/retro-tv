@@ -1,0 +1,41 @@
+name: Update playlist schedules
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 1 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  update-schedules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Update schedules when an API key is configured
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          if [ -z "$YOUTUBE_API_KEY" ]; then
+            echo "YOUTUBE_API_KEY is not configured; leaving schedules unchanged."
+            exit 0
+          fi
+
+          python fetch_schedules.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add schedules.json
+          if git diff --cached --quiet; then
+            echo "Schedules are already up to date."
+            exit 0
+          fi
+          git commit -m "Update YouTube playlist schedules"
+          git push
