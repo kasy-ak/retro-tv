@@ -47,6 +47,12 @@
         var(--bg);
     }
 
+    .dhikr-header,
+    .tv-frame,
+    .timer-box,
+    .channels-bottom { flex-shrink: 0; }
+    .channels-bottom { margin-top: auto; }
+
     button { font: inherit; }
 
     .dhikr-header {
@@ -80,6 +86,7 @@
       grid-template-columns: minmax(0, 1fr) 150px;
       gap: 16px;
       align-items: stretch;
+      min-height: 0;
     }
     @media (max-width: 760px) {
       .tv-frame { grid-template-columns: 1fr; }
@@ -393,24 +400,20 @@
   </nav>
 
   <script>
-    // جدول زمني ثابت ومستقل عن الجلسة حتى لا يتغير الموضع عند الإغلاق أو إعادة التحميل
     const CHANNELS = {
       minshawi: {
-        name: "المنشاوي",
         playlistId: "PLtw-yKamuH9t2uocC8ZFpZ0497u_ZDJMW",
         epoch: Date.UTC(2026, 0, 1, 0, 0, 0),
-        defaultDuration: 1500,
-        durations: []
+        slotSeconds: 1500
       },
       salah: {
-        name: "صلاح أبو خاطر",
         playlistId: "PLAwFv2Pp2unyyX8kj0B15xHEBaSc0tFBI",
         epoch: Date.UTC(2026, 0, 1, 0, 30, 0),
-        defaultDuration: 1800,
-        durations: []
+        slotSeconds: 1800
       }
     };
 
+    const FALLBACK_PLAYLIST_LENGTH = 114;
     const tvFrame = document.getElementById("tvFrame");
     const channelTransition = document.getElementById("channelTransition");
     const powerBtn = document.getElementById("powerBtn");
@@ -424,7 +427,7 @@
 
     let player = null;
     let playerReady = false;
-    let activeChannel = "minshawi";
+    let activeChannel = null;
     let loadedChannel = null;
     let isOn = false;
     let isMuted = false;
@@ -435,11 +438,11 @@
 
     let switchToken = 0;
     let syncTimer = null;
-    let seekTimer = null;
     let transitionHideTimer = null;
     let waitingForCleanPlay = false;
     let syncInFlight = false;
     let lastKnownIndex = -1;
+    let errorSkipCount = 0;
 
     function selectRandomChannelOnBoot() {
       const keys = Object.keys(CHANNELS);
@@ -450,7 +453,6 @@
 
     function clearPendingTimers() {
       if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
-      if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; }
       if (transitionHideTimer) { clearTimeout(transitionHideTimer); transitionHideTimer = null; }
       syncInFlight = false;
     }
@@ -519,7 +521,10 @@
     function scheduleHideTransition(delay = 1600, token = switchToken) {
       if (transitionHideTimer) clearTimeout(transitionHideTimer);
       transitionHideTimer = setTimeout(() => {
-        if (token !== switchToken || !isOn) return;
+        if (token !== switchToken || !isOn) {
+          transitionHideTimer = null;
+          return;
+        }
         waitingForCleanPlay = false;
         channelTransition.classList.remove("active");
         transitionHideTimer = null;
@@ -531,7 +536,7 @@
       muteBtn.setAttribute("aria-pressed", String(isMuted));
       muteBtn.textContent = isMuted ? "🔇 مكتوم" : "🔊 صوت";
       if (!playerReady || !player) return;
-      if (isOn && !isMuted && volume > 0) {
+      if (isOn && !isMuted && volume > 0 && !syncInFlight) {
         player.unMute();
         player.setVolume(volume);
       } else {
@@ -542,35 +547,27 @@
 
     function computeDeterministicSlot(channelKey, listLength) {
       const ch = CHANNELS[channelKey];
-      const count = listLength > 0 ? listLength : (ch.durations.length || 114);
+      const count = Math.max(1, listLength || FALLBACK_PLAYLIST_LENGTH);
       const elapsedSec = Math.max(0, Math.floor((Date.now() - ch.epoch) / 1000));
-      const durations = Array.from({ length: count }, (_, i) => ch.durations[i] || ch.defaultDuration);
-      const cycleSec = durations.reduce((sum, d) => sum + d, 0) || ch.defaultDuration;
-      let pos = elapsedSec % cycleSec;
-
-      for (let i = 0; i < durations.length; i++) {
-        if (pos < durations[i]) {
-          return { index: i, seek: Math.floor(pos), duration: durations[i] };
-        }
-        pos -= durations[i];
-      }
-      return { index: 0, seek: 0, duration: ch.defaultDuration };
+      const slotNumber = Math.floor(elapsedSec / ch.slotSeconds);
+      return {
+        index: slotNumber % count,
+        seek: elapsedSec % ch.slotSeconds
+      };
     }
 
     function syncToLiveSlot(channelKey, token, attempt = 0) {
-      if (!playerReady || !isOn || !player || token !== switchToken) {
+      if (!playerReady || !player || token !== switchToken || loadedChannel !== channelKey) {
         syncInFlight = false;
         return;
       }
       const list = (player.getPlaylist && player.getPlaylist()) || [];
 
       if (!list.length) {
-        if (attempt < 5) {
-          syncTimer = setTimeout(() => syncToLiveSlot(channelKey, token, attempt + 1), 900);
+        if (attempt < 20) {
+          syncTimer = setTimeout(() => syncToLiveSlot(channelKey, token, attempt + 1), 400);
         } else {
           syncInFlight = false;
-          if (typeof player.playVideo === "function") player.playVideo();
-          scheduleHideTransition(1600, token);
         }
         return;
       }
@@ -584,20 +581,23 @@
         player.playVideo();
       }
 
-      if (seekTimer) clearTimeout(seekTimer);
-      seekTimer = setTimeout(() => {
-        if (!isOn || !player || token !== switchToken) {
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        if (!player || token !== switchToken || loadedChannel !== channelKey) {
           syncInFlight = false;
           return;
         }
         const realDur = typeof player.getDuration === "function" ? player.getDuration() : 0;
-        const maxSeek = realDur > 30 ? Math.max(0, realDur - 15) : slot.duration;
-        const exactSeek = Math.min(slot.seek, maxSeek);
-        if (typeof player.seekTo === "function") player.seekTo(exactSeek, true);
-        lastKnownIndex = typeof player.getPlaylistIndex === "function" ? player.getPlaylistIndex() : slot.index;
-        player.playVideo();
+        const maxSeek = realDur > 10 ? Math.max(0, realDur - 5) : slot.seek;
+        if (typeof player.seekTo === "function") player.seekTo(Math.min(slot.seek, maxSeek), true);
+        lastKnownIndex = slot.index;
         syncInFlight = false;
-      }, 750);
+        player.playVideo();
+        applyAudio();
+        if (player.getPlayerState() === YT.PlayerState.PLAYING && waitingForCleanPlay) {
+          scheduleHideTransition(1800, token);
+        }
+      }, 700);
     }
 
     function loadAndStartChannel(channelKey) {
@@ -608,60 +608,73 @@
 
       if (!playerReady || !player) {
         syncInFlight = false;
-        scheduleHideTransition(2800, token);
         return;
       }
 
       const slot = computeDeterministicSlot(channelKey, 0);
-
-      if (loadedChannel !== channelKey) {
-        loadedChannel = channelKey;
-        player.loadPlaylist({
-          list: CHANNELS[channelKey].playlistId,
-          listType: "playlist",
-          index: slot.index,
-          startSeconds: slot.seek
-        });
-        syncTimer = setTimeout(() => syncToLiveSlot(channelKey, token, 0), 1200);
-      } else {
-        syncToLiveSlot(channelKey, token, 0);
-      }
-
-      scheduleHideTransition(3200, token);
+      loadedChannel = channelKey;
+      lastKnownIndex = -1;
+      errorSkipCount = 0;
+      player.mute();
+      player.setVolume(0);
+      player.cuePlaylist({
+        list: CHANNELS[channelKey].playlistId,
+        listType: "playlist",
+        index: slot.index,
+        startSeconds: slot.seek
+      });
+      player.setLoop(true);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        syncToLiveSlot(channelKey, token);
+      }, 900);
     }
 
     function switchChannel(key) {
       if (!CHANNELS[key]) return;
       playRemoteClick();
-      chButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.channel === key)));
       if (key === activeChannel) return;
 
       activeChannel = key;
+      chButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.channel === key)));
       if (!isOn) return;
-
       loadAndStartChannel(key);
     }
 
     function powerOn() {
+      if (isOn) return;
       isOn = true;
       tvFrame.classList.remove("is-off");
       powerBtn.setAttribute("aria-pressed", "true");
       powerText.textContent = "تشغيل";
       applyAudio();
-      loadAndStartChannel(activeChannel);
+      if (loadedChannel === activeChannel && playerReady && player) {
+        showChannelTransition(true);
+        if (syncInFlight) return;
+        const state = player.getPlayerState();
+        if (state === YT.PlayerState.ENDED && typeof player.nextVideo === "function") {
+          player.nextVideo();
+        } else if (state !== YT.PlayerState.PLAYING) {
+          player.playVideo();
+        } else {
+          scheduleHideTransition(1200, switchToken);
+        }
+      } else {
+        loadAndStartChannel(activeChannel);
+      }
     }
 
     function powerOff() {
+      if (!isOn) return;
+      playTvSwitchSound();
       isOn = false;
-      ++switchToken;
-      clearPendingTimers();
+      if (transitionHideTimer) { clearTimeout(transitionHideTimer); transitionHideTimer = null; }
       waitingForCleanPlay = false;
       channelTransition.classList.remove("active");
       tvFrame.classList.add("is-off");
       powerBtn.setAttribute("aria-pressed", "false");
       powerText.textContent = "متوقف";
       applyAudio();
-      if (playerReady && player) player.pauseVideo();
     }
 
     function clearSleepTimer() {
@@ -686,8 +699,8 @@
       const updateTimer = () => {
         const remainingMs = sleepEndTime - Date.now();
         if (remainingMs <= 0) {
-          powerOff();
           clearSleepTimer();
+          powerOff();
           return;
         }
         const totalSec = Math.ceil(remainingMs / 1000);
@@ -728,15 +741,9 @@
     });
 
     function onYouTubeIframeAPIReady() {
-      const bootSlot = computeDeterministicSlot(activeChannel, 0);
       player = new YT.Player("ytPlayer", {
         host: "https://www.youtube-nocookie.com",
         playerVars: {
-          listType: "playlist",
-          list: CHANNELS[activeChannel].playlistId,
-          index: bootSlot.index,
-          start: bootSlot.seek,
-          autoplay: 1,
           mute: 1,
           controls: 0,
           disablekb: 1,
@@ -750,55 +757,37 @@
         events: {
           onReady: () => {
             playerReady = true;
-            loadedChannel = activeChannel;
             player.setLoop(true);
             applyAudio();
-            if (isOn) {
-              loadAndStartChannel(activeChannel);
-            } else {
-              player.pauseVideo();
-            }
+            if (isOn) loadAndStartChannel(activeChannel);
           },
           onStateChange: (event) => {
-            if (!isOn) return;
+            if (event.data === YT.PlayerState.PLAYING) applyAudio();
             const currentIdx = typeof player.getPlaylistIndex === "function" ? player.getPlaylistIndex() : -1;
 
-            if (event.data === YT.PlayerState.ENDED) {
-              const token = ++switchToken;
-              clearPendingTimers();
-              syncInFlight = true;
-              showChannelTransition(false);
-              syncTimer = setTimeout(() => syncToLiveSlot(activeChannel, token, 0), 250);
-              scheduleHideTransition(2800, token);
-              return;
-            }
-
-            if (currentIdx !== -1 && lastKnownIndex !== -1 && currentIdx !== lastKnownIndex && !syncInFlight) {
-              // انتقال تلقائي إلى فيديو جديد: إظهار الصورة لمدة قصيرة لإخفاء العنوان
-              lastKnownIndex = currentIdx;
-              showChannelTransition(false);
-              scheduleHideTransition(1600, switchToken);
-              return;
-            }
-
             if (event.data === YT.PlayerState.PLAYING) {
+              errorSkipCount = 0;
+              let trackChanged = false;
+              if (currentIdx !== -1 && lastKnownIndex !== -1 && currentIdx !== lastKnownIndex && !syncInFlight) {
+                showChannelTransition(false);
+                trackChanged = true;
+                if (isOn) scheduleHideTransition(550, switchToken);
+              }
               if (currentIdx !== -1) lastKnownIndex = currentIdx;
-              if (waitingForCleanPlay && !syncInFlight) {
-                scheduleHideTransition(1600, switchToken);
+              if (waitingForCleanPlay && !syncInFlight && isOn && !trackChanged) {
+                scheduleHideTransition(1800, switchToken);
               }
             }
           },
-          onError: (event) => {
-            if (!isOn || !player || syncInFlight) return;
-            const token = switchToken;
+          onError: () => {
+            if (!player || !loadedChannel) return;
             showChannelTransition(false);
-            if (event.data === 100 || event.data === 101 || event.data === 150) {
-              if (typeof player.nextVideo === "function") player.nextVideo();
-            } else {
-              syncInFlight = true;
-              syncTimer = setTimeout(() => syncToLiveSlot(activeChannel, token, 0), 1000);
-            }
-            scheduleHideTransition(2200, token);
+            if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+            syncInFlight = false;
+            const list = (player.getPlaylist && player.getPlaylist()) || [];
+            if (errorSkipCount >= Math.max(1, list.length || FALLBACK_PLAYLIST_LENGTH)) return;
+            errorSkipCount += 1;
+            if (typeof player.nextVideo === "function") player.nextVideo();
           }
         }
       });
@@ -810,7 +799,7 @@
       rotatingPhrase.textContent = phrases[Math.floor(Date.now() / 30000) % phrases.length];
     }
     updatePhrase();
-    setInterval(updatePhrase, 1000);
+    setInterval(updatePhrase, 30000);
     applyAudio();
 
     const apiScript = document.createElement("script");
