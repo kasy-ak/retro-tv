@@ -402,16 +402,19 @@
   </nav>
 
   <script>
+    // جدول زمني ثابت (يمكن ملؤه بمدد حقيقية من YouTube Data API v3 أو استيراده من schedules.json)
     const CHANNELS = {
       minshawi: {
         playlistId: "PLtw-yKamuH9t2uocC8ZFpZ0497u_ZDJMW",
         epoch: Date.UTC(2026, 0, 1, 0, 0, 0),
-        slotSeconds: 1500
+        slotSeconds: 1500,
+        durations: []
       },
       salah: {
         playlistId: "PLAwFv2Pp2unyyX8kj0B15xHEBaSc0tFBI",
         epoch: Date.UTC(2026, 0, 1, 0, 30, 0),
-        slotSeconds: 1800
+        slotSeconds: 1800,
+        durations: []
       }
     };
 
@@ -668,7 +671,7 @@
         player.playVideo();
         applyAudio();
         if (player.getPlayerState() === YT.PlayerState.PLAYING && waitingForCleanPlay) {
-          scheduleHideTransition(1800, token);
+          scheduleHideTransition(1600, token);
         }
       }, 700);
     }
@@ -822,7 +825,7 @@
       applyAudio();
     });
 
-    function onYouTubeIframeAPIReady() {
+    window.onYouTubeIframeAPIReady = function onYouTubeIframeAPIReady() {
       player = new YT.Player("ytPlayer", {
         host: "https://www.youtube-nocookie.com",
         playerVars: {
@@ -844,20 +847,19 @@
             if (isOn) loadAndStartChannel(activeChannel);
           },
           onStateChange: (event) => {
-            if (event.data === YT.PlayerState.PLAYING) applyAudio();
             const currentIdx = typeof player.getPlaylistIndex === "function" ? player.getPlaylistIndex() : -1;
-
             if (event.data === YT.PlayerState.PLAYING) {
+              applyAudio();
               errorSkipCount = 0;
               let trackChanged = false;
               if (currentIdx !== -1 && lastKnownIndex !== -1 && currentIdx !== lastKnownIndex && !syncInFlight) {
                 showChannelTransition(false);
                 trackChanged = true;
-                if (isOn) scheduleHideTransition(550, switchToken);
+                if (isOn) scheduleHideTransition(900, switchToken);
               }
               if (currentIdx !== -1) lastKnownIndex = currentIdx;
               if (waitingForCleanPlay && !syncInFlight && isOn && !trackChanged) {
-                scheduleHideTransition(1800, switchToken);
+                scheduleHideTransition(1600, switchToken);
               }
             }
           },
@@ -873,7 +875,7 @@
           }
         }
       });
-    }
+    };
 
     selectRandomChannelOnBoot();
     schedulesPromise = loadSchedules();
