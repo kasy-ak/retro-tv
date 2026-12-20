@@ -318,8 +318,17 @@
     .channels-bottom {
       width: min(100%, 920px);
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 2px;
+    }
+    @media (max-width: 760px) {
+      .channels-bottom {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-height: 150px;
+      }
     }
     .ch-btn {
       min-height: 50px;
@@ -399,6 +408,20 @@
   <nav class="channels-bottom" aria-label="اختيار القارئ">
     <button class="ch-btn" type="button" data-channel="minshawi" aria-pressed="false">المنشاوي</button>
     <button class="ch-btn" type="button" data-channel="salah" aria-pressed="false">صلاح أبو خاطر</button>
+    <button class="ch-btn" type="button" data-channel="idris" aria-pressed="false">ادريس ابكر</button>
+    <button class="ch-btn" type="button" data-channel="husary_murattal" aria-pressed="false">الحصري (مرتل)</button>
+    <button class="ch-btn" type="button" data-channel="husary_mujawwad" aria-pressed="false">الحصري (مجود)</button>
+    <button class="ch-btn" type="button" data-channel="abdulbasit_murattal" aria-pressed="false">عبد الباسط عبد الصمد (مرتل)</button>
+    <button class="ch-btn" type="button" data-channel="abdulbasit_mujawwad" aria-pressed="false">عبد الباسط عبد الصمد (مجود)</button>
+    <button class="ch-btn" type="button" data-channel="yasser" aria-pressed="false">ياسر الدوسري</button>
+    <button class="ch-btn" type="button" data-channel="ali_jaber" aria-pressed="false">علي جابر</button>
+    <button class="ch-btn" type="button" data-channel="maher" aria-pressed="false">ماهر المعيقلي</button>
+    <button class="ch-btn" type="button" data-channel="ali_barrak" aria-pressed="false">علي البراق</button>
+    <button class="ch-btn" type="button" data-channel="saad" aria-pressed="false">سعد الغامدي</button>
+    <button class="ch-btn" type="button" data-channel="lahidan" aria-pressed="false">محمد اللحيدان</button>
+    <button class="ch-btn" type="button" data-channel="ayoub" aria-pressed="false">محمد ايوب</button>
+    <button class="ch-btn" type="button" data-channel="ajmi" aria-pressed="false">احمد العجمي</button>
+    <button class="ch-btn" type="button" data-channel="shuraim" aria-pressed="false">سعود الشريم</button>
   </nav>
 
   <script>
@@ -414,6 +437,90 @@
         playlistId: "PLAwFv2Pp2unyyX8kj0B15xHEBaSc0tFBI",
         epoch: Date.UTC(2026, 0, 1, 0, 30, 0),
         slotSeconds: 1800,
+        durations: []
+      },
+      idris: {
+        playlistId: "PLXcBwi6_gbD7_O6QRjRf25BuaSzFUWsji",
+        epoch: Date.UTC(2026, 0, 1, 1, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      husary_murattal: {
+        playlistId: "PLCF8985757D46B26E",
+        epoch: Date.UTC(2026, 0, 1, 1, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      husary_mujawwad: {
+        playlistId: "PLyZoZ-_Ib5HFEWieYJsgdB1t-KUQHfL4K",
+        epoch: Date.UTC(2026, 0, 1, 2, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      abdulbasit_murattal: {
+        playlistId: "PLF6C386A98BB20FC0",
+        epoch: Date.UTC(2026, 0, 1, 2, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      abdulbasit_mujawwad: {
+        playlistId: "PL0F80E1E017D4CB94",
+        epoch: Date.UTC(2026, 0, 1, 3, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      yasser: {
+        playlistId: "PL750117F9393D7F52",
+        epoch: Date.UTC(2026, 0, 1, 3, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ali_jaber: {
+        playlistId: "PLdhDqq38-utHs_o0MoiQw-DgJ6efoqF15",
+        epoch: Date.UTC(2026, 0, 1, 4, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      maher: {
+        playlistId: "PLD6F57DE736BB559F",
+        epoch: Date.UTC(2026, 0, 1, 4, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ali_barrak: {
+        playlistId: "PLqi7m5ZKUQDF1cxYIwPuRJbpb0NHKxF34",
+        epoch: Date.UTC(2026, 0, 1, 5, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      saad: {
+        playlistId: "PLCSv-dj2OJ5kgeDRCu0dXVOtPBirdIHGY",
+        epoch: Date.UTC(2026, 0, 1, 5, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      lahidan: {
+        playlistId: "PL46FAEC9F9AAA117C",
+        epoch: Date.UTC(2026, 0, 1, 6, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ayoub: {
+        playlistId: "PL6A664D1B30109FFD",
+        epoch: Date.UTC(2026, 0, 1, 6, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ajmi: {
+        playlistId: "PL38CD8C4CE0833639",
+        epoch: Date.UTC(2026, 0, 1, 7, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      shuraim: {
+        playlistId: "PLCSv-dj2OJ5nWJiA-1Z53MI7cBB-A82Ky",
+        epoch: Date.UTC(2026, 0, 1, 7, 30, 0),
+        slotSeconds: 1500,
         durations: []
       }
     };
