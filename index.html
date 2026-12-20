@@ -42,18 +42,56 @@
     .masthead {
       width: min(100%, 560px);
       text-align: center;
+      min-height: 68px;
+      display: grid;
+      place-items: center;
+      padding: 10px 18px;
+      border: 1px solid rgba(215,173,108,.38);
+      border-radius: 14px;
+      background:
+        linear-gradient(135deg, rgba(215,173,108,.08), transparent 45%),
+        rgba(34,29,23,.72);
+      box-shadow:
+        inset 0 0 0 4px rgba(27,23,19,.78),
+        inset 0 0 0 5px rgba(215,173,108,.12),
+        0 8px 22px rgba(0,0,0,.22);
     }
-    .masthead h1 {
+    .masthead h1,
+    .masthead .phrase {
       margin: 0;
       color: #ead7b7;
       font: 600 21px/1.35 Georgia, "Times New Roman", serif;
       letter-spacing: .03em;
+      text-shadow: 0 2px 10px rgba(0,0,0,.8);
     }
     .masthead p {
       margin: 5px 0 0;
       color: #aaa08e;
       font-size: 12px;
       letter-spacing: .08em;
+    }
+
+    .channel-bar {
+      width: min(100%, 560px);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .channel-button {
+      min-height: 44px;
+      border: 1px solid #61503c;
+      border-radius: 11px;
+      color: #dfd2b8;
+      background: linear-gradient(145deg, #33291f, #211a14);
+      box-shadow: inset 0 1px rgba(255,255,255,.08);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .channel-button[aria-pressed="true"] {
+      border-color: #c09a61;
+      color: #ffe4af;
+      background: linear-gradient(145deg, #64492f, #392819);
+      box-shadow: 0 0 14px rgba(215,173,108,.12), inset 0 1px rgba(255,255,255,.12);
     }
 
     .television {
@@ -424,9 +462,13 @@
 </head>
 <body>
   <header class="masthead">
-    <h1>تلفاز الزمن الجميل</h1>
-    <p>صلاح أبو خاطر · تشغيل مستمر</p>
+    <h1 class="phrase" id="rotatingPhrase">سبحان الله</h1>
   </header>
+
+  <nav class="channel-bar" aria-label="خانة القراء">
+    <button class="channel-button" id="salahChannel" type="button" aria-pressed="true" data-channel="salah">صلاح أبو خاطر</button>
+    <button class="channel-button" id="minshawiChannel" type="button" aria-pressed="false" data-channel="minshawi">المنشاوي</button>
+  </nav>
 
   <main class="television on" id="television">
     <section class="screen-bezel" aria-label="شاشة التلفاز">
@@ -436,7 +478,7 @@
         <div class="screen-image">
           <div class="broadcast-card">
             <div class="ornament" aria-hidden="true">۞</div>
-            <h2>صلاح أبو خاطر</h2>
+            <h2 id="screenChannelName">صلاح أبو خاطر</h2>
             <div class="station-name" id="stationName">قائمة تشغيل مستمرة</div>
           </div>
           <div class="live-bug"><span class="live-dot"></span><span>مستمر</span></div>
@@ -472,14 +514,24 @@
     </div>
   </section>
 
-  <p class="footer-note">شغّل التلفاز أو أطفئه، واضبط الصوت أو مؤقت الإغلاق. تبدأ القائمة من موقعها الزمني المستمر ولا توجد أزرار لتغيير المقاطع أو توقفها.</p>
+  <p class="footer-note">اختر القارئ، شغّل التلفاز أو أطفئه، واضبط الصوت أو مؤقت الإغلاق. يستمر كل قارئ تلقائياً دون بدء المقاطع من أولها عند دخول المشاهد.</p>
 
   <div id="ytProbe"></div>
   <script id="youtubeApi" src="https://www.youtube.com/iframe_api"></script>
 
   <script>
-    const PLAYLIST_ID = "PLtw-yKamuH9t2uocC8ZFpZ0497u_ZDJMW";
-    const PLAYLIST_EPOCH = Date.UTC(2026, 0, 1);
+    const CHANNELS = {
+      salah: {
+        name: "صلاح أبو خاطر",
+        playlistId: "PLtw-yKamuH9t2uocC8ZFpZ0497u_ZDJMW",
+        epoch: Date.UTC(2026, 0, 1)
+      },
+      minshawi: {
+        name: "المنشاوي",
+        playlistId: "PLAwFv2Pp2unyyX8kj0B15xHEBaSc0tFBI",
+        epoch: Date.UTC(2026, 0, 1, 0, 30)
+      }
+    };
     const television = document.getElementById("television");
     const powerButton = document.getElementById("powerButton");
     const muteButton = document.getElementById("muteButton");
@@ -487,12 +539,16 @@
     const statusText = document.getElementById("statusText");
     const statusLine = document.getElementById("statusLine");
     const stationName = document.getElementById("stationName");
+    const screenChannelName = document.getElementById("screenChannelName");
+    const rotatingPhrase = document.getElementById("rotatingPhrase");
     const timerStatus = document.getElementById("timerStatus");
     const timerButtons = [...document.querySelectorAll(".timer-button")];
+    const channelButtons = [...document.querySelectorAll(".channel-button")];
 
     let isOn = true;
     let isMuted = false;
     let volume = 0.7;
+    let activeChannel = "salah";
     let player = null;
     let probePlayer = null;
     let playlistVideos = [];
@@ -506,6 +562,10 @@
     let sleepTimeout = null;
     let sleepInterval = null;
     let sleepUntil = 0;
+    const channelStates = {
+      salah: { videos: [], durations: [], ready: false },
+      minshawi: { videos: [], durations: [], ready: false }
+    };
 
     function setStatus(state, text) {
       statusLine.dataset.state = state;
@@ -599,14 +659,49 @@
       button.addEventListener("click", () => setSleepTimer(Number(button.dataset.minutes)));
     });
 
+    function switchChannel(channelKey) {
+      if (!CHANNELS[channelKey] || channelKey === activeChannel) return;
+      activeChannel = channelKey;
+      channelButtons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.channel === channelKey));
+      });
+      screenChannelName.textContent = CHANNELS[channelKey].name;
+      stationName.textContent = "تحميل المقاطع...";
+
+      const state = channelStates[channelKey];
+      playlistVideos = state.videos;
+      durations = state.durations;
+      durationsReady = state.ready;
+
+      if (!playerReady) return;
+      player.loadPlaylist({
+        list: CHANNELS[channelKey].playlistId,
+        listType: "playlist",
+        index: 0,
+        startSeconds: 0
+      });
+      if (state.ready) {
+        syncPlaylistSchedule();
+      } else {
+        setTimeout(collectPlaylist, 1200);
+      }
+    }
+
+    channelButtons.forEach((button) => {
+      button.addEventListener("click", () => switchChannel(button.dataset.channel));
+    });
+
     function collectPlaylist() {
       playlistVideos = player.getPlaylist();
       if (!playlistVideos || !playlistVideos.length) {
         setTimeout(collectPlaylist, 1000);
         return;
       }
+      const state = channelStates[activeChannel];
+      state.videos = playlistVideos;
       probeIndex = 0;
       durations = new Array(playlistVideos.length).fill(0);
+      state.durations = durations;
       if (!probePlayer) {
         probePlayer = new YT.Player("ytProbe", {
           width: "1",
@@ -632,6 +727,7 @@
                 clearTimeout(probingTimeout);
                 const duration = probePlayer.getDuration();
                 if (duration > 0) durations[probeIndex] = duration;
+                channelStates[activeChannel].durations = durations;
                 probeIndex++;
                 probingVideoId = null;
                 setTimeout(probeNextDuration, 250);
@@ -648,6 +744,9 @@
       if (probeIndex >= playlistVideos.length) {
         durationsReady = durations.every((duration) => duration > 0);
         if (durationsReady) {
+          channelStates[activeChannel].ready = true;
+          channelStates[activeChannel].videos = playlistVideos;
+          channelStates[activeChannel].durations = durations;
           stationName.textContent = "القائمة تشتغل من موقعها الزمني";
           if (isOn) syncPlaylistSchedule();
         } else {
@@ -675,7 +774,8 @@
       if (!playerReady || !isOn || !durationsReady || !durations.length) return;
       const totalDuration = durations.reduce((sum, duration) => sum + duration, 0);
       if (!totalDuration) return;
-      let position = ((Date.now() - PLAYLIST_EPOCH) / 1000) % totalDuration;
+      const channel = CHANNELS[activeChannel];
+      let position = ((Date.now() - channel.epoch) / 1000) % totalDuration;
       if (position < 0) position += totalDuration;
 
       let index = 0;
@@ -707,7 +807,7 @@
         host: "https://www.youtube-nocookie.com",
         playerVars: {
           listType: "playlist",
-          list: PLAYLIST_ID,
+          list: CHANNELS.salah.playlistId,
           autoplay: 1,
           mute: 1,
           controls: 0,
@@ -728,7 +828,7 @@
             player.setLoop(true);
             updatePlayerVolume();
             player.loadPlaylist({
-              list: PLAYLIST_ID,
+              list: CHANNELS[activeChannel].playlistId,
               listType: "playlist",
               index: 0,
               startSeconds: 0
@@ -754,6 +854,13 @@
     }
 
     updatePlayerVolume();
+    const phrases = ["سبحان الله", "الله أكبر", "الحمد لله", "لا إله إلا الله"];
+    function updateRotatingPhrase() {
+      const index = Math.floor(Date.now() / 30000) % phrases.length;
+      rotatingPhrase.textContent = phrases[index];
+    }
+    updateRotatingPhrase();
+    setInterval(updateRotatingPhrase, 1000);
     window.setTimeout(() => {
       if (!playerReady) setStatus("error", "تعذّر الوصول إلى YouTube");
     }, 20000);
