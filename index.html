@@ -201,6 +201,29 @@
       45% { opacity: 1; transform: scaleY(0.008); }
     }
 
+    .channel-transition {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      background: #080806;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .channel-transition.active {
+      opacity: 1;
+      visibility: visible;
+    }
+    .channel-transition img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+
     /* طبقة حماية إضافية تمنع أي نقر على الشاشة */
     .click-shield {
       position: absolute;
@@ -257,11 +280,11 @@
       color: #bff2da;
     }
     .power-symbol {
-      width: 22px;
-      height: 22px;
+      width: 14px;
+      height: 14px;
       display: inline-block;
-      vertical-align: -5px;
-      margin-inline-end: 4px;
+      vertical-align: -2px;
+      margin-inline-end: 3px;
       fill: none;
       stroke: currentColor;
       stroke-width: 2.2;
@@ -352,6 +375,9 @@
   </style>
 </head>
 <body>
+  <div class="channel-transition" id="channelTransition" aria-hidden="true">
+    <img src="quran-manahj-thumbnail.png" alt="" />
+  </div>
   <header class="dhikr-header">
     <p class="dhikr-text" id="rotatingPhrase">سبحان الله</p>
   </header>
@@ -439,6 +465,8 @@
     let sleepTickId = null;
     let audioContext = null;
     let isOn = false;
+    let loadedChannel = null;
+    let transitionHideTimer = null;
 
     function ensureAudio() {
       if (!audioContext) {
@@ -499,6 +527,22 @@
       playTvSwitchSound();
     }
 
+    function showChannelTransition() {
+      const cover = document.getElementById("channelTransition");
+      if (transitionHideTimer) clearTimeout(transitionHideTimer);
+      cover.classList.add("active");
+      playTvSwitchSound();
+    }
+
+    function hideChannelTransition(delay = 2200) {
+      const cover = document.getElementById("channelTransition");
+      if (transitionHideTimer) clearTimeout(transitionHideTimer);
+      transitionHideTimer = setTimeout(() => {
+        cover.classList.remove("active");
+        transitionHideTimer = null;
+      }, delay);
+    }
+
     function applyAudio() {
       volText.textContent = `${volume}%`;
       muteBtn.setAttribute("aria-pressed", String(isMuted));
@@ -538,19 +582,23 @@
     function switchChannel(key) {
       if (!CHANNELS[key]) return;
       playRemoteClick();
-      activeChannel = key;
-      playStaticBurst();
       chButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.channel === key)));
+      if (key === activeChannel) return;
+
+      activeChannel = key;
+      if (!isOn) return;
+      showChannelTransition();
 
       if (!playerReady || !player) return;
-      if (!isOn) return;
       player.loadPlaylist({
         list: CHANNELS[key].playlistId,
         listType: "playlist",
         index: 0,
         startSeconds: 0
       });
-      setTimeout(syncToLiveSlot, 1300);
+      loadedChannel = key;
+      setTimeout(syncToLiveSlot, 1500);
+      hideChannelTransition(2400);
     }
 
     function powerOn() {
@@ -558,20 +606,28 @@
       tvFrame.classList.remove("is-off");
       powerBtn.setAttribute("aria-pressed", "true");
       powerText.textContent = "تشغيل";
-      playStaticBurst();
+      showChannelTransition();
       applyAudio();
       if (document.fullscreenEnabled && !document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
       }
       if (playerReady && player) {
-        player.loadPlaylist({
-          list: CHANNELS[activeChannel].playlistId,
-          listType: "playlist",
-          index: 0,
-          startSeconds: 0
-        });
-        syncToLiveSlot();
-        player.playVideo();
+        if (loadedChannel !== activeChannel) {
+          player.loadPlaylist({
+            list: CHANNELS[activeChannel].playlistId,
+            listType: "playlist",
+            index: 0,
+            startSeconds: 0
+          });
+          loadedChannel = activeChannel;
+          setTimeout(syncToLiveSlot, 1500);
+        } else {
+          syncToLiveSlot();
+          player.playVideo();
+        }
+        hideChannelTransition(2200);
+      } else {
+        hideChannelTransition(2600);
       }
     }
 
@@ -580,6 +636,8 @@
       tvFrame.classList.add("is-off");
       powerBtn.setAttribute("aria-pressed", "false");
       powerText.textContent = "متوقف";
+      if (transitionHideTimer) clearTimeout(transitionHideTimer);
+      document.getElementById("channelTransition").classList.remove("active");
       applyAudio();
       if (playerReady && player) player.pauseVideo();
     }
@@ -663,18 +721,23 @@
         events: {
           onReady: () => {
             playerReady = true;
+            loadedChannel = activeChannel;
             player.setLoop(true);
             applyAudio();
-            if (!isOn) player.pauseVideo();
-            setTimeout(syncToLiveSlot, 1300);
+            if (!isOn) {
+              player.pauseVideo();
+            } else {
+              setTimeout(syncToLiveSlot, 1500);
+              hideChannelTransition(2200);
+            }
           },
           onStateChange: (event) => {
-            if (isOn && event.data === YT.PlayerState.BUFFERING) {
-              playStaticBurst();
-            }
             if (event.data === YT.PlayerState.ENDED && isOn) {
-              playStaticBurst();
-              syncToLiveSlot();
+              showChannelTransition();
+              setTimeout(() => {
+                syncToLiveSlot();
+                hideChannelTransition(1800);
+              }, 220);
             }
           }
         }
