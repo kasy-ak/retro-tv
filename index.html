@@ -23,13 +23,15 @@
 
     body {
       margin: 0;
+      height: 100svh;
       min-height: 100svh;
-      padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+      overflow: hidden;
+      padding: max(8px, env(safe-area-inset-top)) 14px max(8px, env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 16px;
+      gap: clamp(6px, 1.2vh, 12px);
       color: var(--cream);
       font-family: "Amiri", "Traditional Arabic", Tahoma, Arial, sans-serif;
       background:
@@ -172,7 +174,32 @@
         repeating-linear-gradient(90deg, rgba(255,255,255,0.14) 0 1px, rgba(0,0,0,0.5) 1px 3px);
       background-color: #161817;
     }
-    .static-noise.active { opacity: 0.92; }
+    .static-noise.active {
+      opacity: 0.96;
+      animation: tvSwitch 0.56s steps(3, end) both;
+    }
+    @keyframes tvSwitch {
+      0% { clip-path: inset(0 0 62% 0); transform: scaleY(1.04); filter: contrast(1.8); }
+      18% { clip-path: inset(31% 0 18% 0); transform: scaleY(0.88); }
+      36% { clip-path: inset(68% 0 4% 0); transform: translateX(-3px) scaleY(1.1); }
+      55% { clip-path: inset(8% 0 12% 0); transform: translateX(3px) scaleY(0.94); }
+      72% { clip-path: inset(43% 0 38% 0); }
+      100% { clip-path: inset(0); transform: none; filter: none; }
+    }
+
+    .tv-frame.switching .crt::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 7;
+      background: #080a09;
+      animation: tvCollapse 0.56s ease-in-out both;
+    }
+    @keyframes tvCollapse {
+      0%, 100% { opacity: 0; transform: scaleY(1); }
+      18%, 72% { opacity: 0.96; transform: scaleY(0.025); }
+      45% { opacity: 1; transform: scaleY(0.008); }
+    }
 
     /* طبقة حماية إضافية تمنع أي نقر على الشاشة */
     .click-shield {
@@ -228,6 +255,18 @@
       background: rgba(73, 160, 120, 0.24);
       border-color: var(--emerald);
       color: #bff2da;
+    }
+    .power-symbol {
+      width: 22px;
+      height: 22px;
+      display: inline-block;
+      vertical-align: -5px;
+      margin-inline-end: 4px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     .vol-readout {
       text-align: center;
@@ -317,7 +356,7 @@
     <p class="dhikr-text" id="rotatingPhrase">سبحان الله</p>
   </header>
 
-  <main class="tv-frame" id="tvFrame">
+  <main class="tv-frame is-off" id="tvFrame">
     <section class="screen-shell" aria-label="شاشة التلاوة">
       <div class="crt">
         <div class="video-lock">
@@ -333,7 +372,13 @@
     </section>
 
     <aside class="console" aria-label="الأزرار الخارجية">
-      <button class="ctrl-btn power" id="powerBtn" type="button" aria-pressed="true">⏻ تشغيل</button>
+      <button class="ctrl-btn power" id="powerBtn" type="button" aria-pressed="false">
+        <svg class="power-symbol" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2v9"></path>
+          <path d="M7.05 5.05a9 9 0 1 0 9.9 0"></path>
+        </svg>
+        <span id="powerText">متوقف</span>
+      </button>
       <button class="ctrl-btn" id="muteBtn" type="button" aria-pressed="false">🔊 صوت</button>
       <button class="ctrl-btn" id="volDown" type="button">− خفض</button>
       <button class="ctrl-btn" id="volUp" type="button">+ رفع</button>
@@ -381,21 +426,77 @@
     const volText = document.getElementById("volText");
     const timerText = document.getElementById("timerText");
     const rotatingPhrase = document.getElementById("rotatingPhrase");
+    const powerText = document.getElementById("powerText");
     const chButtons = [...document.querySelectorAll(".ch-btn")];
     const tButtons = [...document.querySelectorAll(".t-btn")];
 
     let player = null;
     let playerReady = false;
     let activeChannel = "minshawi";
-    let isOn = true;
     let isMuted = false;
     let volume = 70;
     let sleepEndTime = 0;
     let sleepTickId = null;
+    let audioContext = null;
+    let isOn = false;
+
+    function ensureAudio() {
+      if (!audioContext) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioContext = new AudioContext();
+      }
+      if (audioContext && audioContext.state === "suspended") audioContext.resume();
+    }
+
+    function playRemoteClick() {
+      ensureAudio();
+      if (!audioContext) return;
+      const now = audioContext.currentTime;
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.018);
+      gain.gain.setValueAtTime(0.028, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+      osc.connect(gain).connect(audioContext.destination);
+      osc.start(now);
+      osc.stop(now + 0.026);
+    }
+
+    function playTvSwitchSound() {
+      ensureAudio();
+      if (!audioContext) return;
+      const now = audioContext.currentTime;
+      const duration = 0.42;
+      const buffer = audioContext.createBuffer(1, audioContext.sampleRate * duration, audioContext.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const decay = 1 - i / data.length;
+        data[i] = (Math.random() * 2 - 1) * decay;
+      }
+      const source = audioContext.createBufferSource();
+      const filter = audioContext.createBiquadFilter();
+      const gain = audioContext.createGain();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.exponentialRampToValueAtTime(260, now + duration);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.035, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      source.buffer = buffer;
+      source.connect(filter).connect(gain).connect(audioContext.destination);
+      source.start(now);
+    }
 
     function playStaticBurst() {
       staticNoise.classList.add("active");
-      setTimeout(() => staticNoise.classList.remove("active"), 420);
+      tvFrame.classList.add("switching");
+      setTimeout(() => {
+        staticNoise.classList.remove("active");
+        tvFrame.classList.remove("switching");
+      }, 560);
+      playTvSwitchSound();
     }
 
     function applyAudio() {
@@ -436,11 +537,13 @@
 
     function switchChannel(key) {
       if (!CHANNELS[key]) return;
+      playRemoteClick();
       activeChannel = key;
       playStaticBurst();
       chButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.channel === key)));
 
       if (!playerReady || !player) return;
+      if (!isOn) return;
       player.loadPlaylist({
         list: CHANNELS[key].playlistId,
         listType: "playlist",
@@ -454,10 +557,19 @@
       isOn = true;
       tvFrame.classList.remove("is-off");
       powerBtn.setAttribute("aria-pressed", "true");
-      powerBtn.textContent = "⏻ تشغيل";
+      powerText.textContent = "تشغيل";
       playStaticBurst();
       applyAudio();
+      if (document.fullscreenEnabled && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
       if (playerReady && player) {
+        player.loadPlaylist({
+          list: CHANNELS[activeChannel].playlistId,
+          listType: "playlist",
+          index: 0,
+          startSeconds: 0
+        });
         syncToLiveSlot();
         player.playVideo();
       }
@@ -467,7 +579,7 @@
       isOn = false;
       tvFrame.classList.add("is-off");
       powerBtn.setAttribute("aria-pressed", "false");
-      powerBtn.textContent = "⏻ متوقف";
+      powerText.textContent = "متوقف";
       applyAudio();
       if (playerReady && player) player.pauseVideo();
     }
@@ -509,15 +621,23 @@
     }
 
     chButtons.forEach((b) => b.addEventListener("click", () => switchChannel(b.dataset.channel)));
-    tButtons.forEach((b) => b.addEventListener("click", () => setSleepTimer(Number(b.dataset.min))));
-    powerBtn.addEventListener("click", () => (isOn ? powerOff() : powerOn()));
-    muteBtn.addEventListener("click", () => { isMuted = !isMuted; applyAudio(); });
+    tButtons.forEach((b) => b.addEventListener("click", () => {
+      playRemoteClick();
+      setSleepTimer(Number(b.dataset.min));
+    }));
+    powerBtn.addEventListener("click", () => {
+      playRemoteClick();
+      isOn ? powerOff() : powerOn();
+    });
+    muteBtn.addEventListener("click", () => { playRemoteClick(); isMuted = !isMuted; applyAudio(); });
     document.getElementById("volDown").addEventListener("click", () => {
+      playRemoteClick();
       volume = Math.max(0, volume - 10);
       if (volume > 0) isMuted = false;
       applyAudio();
     });
     document.getElementById("volUp").addEventListener("click", () => {
+      playRemoteClick();
       volume = Math.min(100, volume + 10);
       isMuted = false;
       applyAudio();
@@ -545,10 +665,15 @@
             playerReady = true;
             player.setLoop(true);
             applyAudio();
+            if (!isOn) player.pauseVideo();
             setTimeout(syncToLiveSlot, 1300);
           },
           onStateChange: (event) => {
+            if (isOn && event.data === YT.PlayerState.BUFFERING) {
+              playStaticBurst();
+            }
             if (event.data === YT.PlayerState.ENDED && isOn) {
+              playStaticBurst();
               syncToLiveSlot();
             }
           }
