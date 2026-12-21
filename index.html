@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1412" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><text y=%2250%22 font-size=%2250%22>۞</text></svg>" />
+  <title>تلاوات مستمرة</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c110f;
+      --panel: #141c19;
+      --wood-a: #5a3f28;
+      --wood-b: #2b1d12;
+      --gold: #d8b26e;
+      --gold-soft: rgba(216, 178, 110, 0.28);
+      --cream: #f3ead8;
+      --emerald: #49a078;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    body {
+      min-height: 100svh;
+      height: 100svh;
+      padding: max(8px, env(safe-area-inset-top)) 14px max(8px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(6px, 1.2vh, 12px);
+      color: var(--cream);
+      font-family: "Amiri", "Traditional Arabic", Tahoma, Arial, sans-serif;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(216, 178, 110, 0.14), transparent 52%),
+        radial-gradient(circle at 85% 20%, rgba(73, 160, 120, 0.10), transparent 45%),
+        repeating-linear-gradient(45deg, rgba(216, 178, 110, 0.025) 0 1px, transparent 1px 18px),
+        var(--bg);
+    }
+
+    .dhikr-header,
+    .tv-frame,
+    .timer-box,
+    .channels-bottom { flex-shrink: 0; }
+    .channels-bottom { margin-top: auto; }
+
+    button { font: inherit; }
+
+    .dhikr-header {
+      width: min(100%, 920px);
+      text-align: center;
+      padding: 10px 20px;
+      border-radius: 16px;
+      border: 1px solid var(--gold-soft);
+      background: linear-gradient(135deg, rgba(25, 36, 31, 0.92), rgba(16, 22, 19, 0.95));
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    }
+    .dhikr-text {
+      margin: 0;
+      font-size: clamp(20px, 4.5vw, 28px);
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.02em;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+    }
+
+    .tv-frame {
+      width: min(100%, 920px);
+      padding: clamp(12px, 2.5vw, 20px);
+      border-radius: 28px;
+      border: 1px solid rgba(216, 178, 110, 0.35);
+      background:
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 2px, transparent 2px 10px),
+        linear-gradient(155deg, var(--wood-a), var(--wood-b) 65%, #16100b);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 150px;
+      gap: 16px;
+      align-items: stretch;
+      min-height: 0;
+    }
+    @media (max-width: 760px) {
+      .tv-frame { grid-template-columns: 1fr; }
+    }
+
+    .screen-shell {
+      position: relative;
+      border-radius: 22px;
+      padding: 10px;
+      background: #070908;
+      border: 2px solid #252b27;
+      box-shadow: inset 0 0 30px #000;
+    }
+
+    .crt {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #050706;
+      box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.9);
+      user-select: none;
+    }
+
+    .video-lock {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    #ytPlayer, #ytPlayer iframe {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 124%;
+      height: 136%;
+      transform: translate(-50%, -50%);
+      border: 0;
+      pointer-events: none;
+    }
+
+    .yt-mask-top,
+    .yt-mask-bottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .yt-mask-top {
+      top: 0;
+      height: 18%;
+      background: linear-gradient(to bottom, #050706 62%, transparent);
+    }
+    .yt-mask-bottom {
+      bottom: 0;
+      height: 16%;
+      background: linear-gradient(to top, #050706 58%, transparent);
+    }
+
+    .channel-transition {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      display: grid;
+      place-items: center;
+      background: #080806;
+      border-radius: inherit;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .channel-transition.active {
+      opacity: 1;
+      visibility: visible;
+    }
+    .channel-transition img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      visibility: hidden;
+      filter: contrast(1.08) brightness(0.86) saturate(0.92);
+    }
+    .channel-transition img.loaded { visibility: visible; }
+
+    .crt-effects {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      border-radius: inherit;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.055) 0px,
+          rgba(255, 255, 255, 0.055) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        linear-gradient(90deg, rgba(255,0,0,0.03), rgba(0,255,0,0.015), rgba(0,0,255,0.03)),
+        radial-gradient(circle, transparent 54%, rgba(0, 0, 0, 0.76) 100%);
+      box-shadow: inset 0 0 42px rgba(0, 0, 0, 0.72);
+      animation: crtFlicker 0.16s infinite alternate;
+    }
+    @keyframes crtFlicker {
+      from { opacity: 0.95; }
+      to { opacity: 1; }
+    }
+
+    .click-shield {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      background: transparent;
+      pointer-events: auto;
+    }
+
+    .off-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      display: grid;
+      place-items: center;
+      background: #040605;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .tv-frame.is-off .off-overlay { opacity: 1; pointer-events: auto; }
+    .off-line {
+      width: 120px;
+      height: 2px;
+      background: rgba(216, 178, 110, 0.7);
+      box-shadow: 0 0 18px rgba(216, 178, 110, 0.8);
+    }
+
+    .console {
+      border-radius: 18px;
+      padding: 12px 10px;
+      border: 1px solid rgba(216, 178, 110, 0.22);
+      background: linear-gradient(180deg, rgba(16, 22, 19, 0.94), rgba(10, 14, 12, 0.96));
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 9px;
+    }
+    .ctrl-btn {
+      width: 100%;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(216, 178, 110, 0.28);
+      background: #1a2420;
+      color: var(--cream);
+      cursor: pointer;
+      font-size: 15px;
+      transition: transform 0.1s ease, border-color 0.2s ease;
+    }
+    .ctrl-btn:active { transform: translateY(1px); }
+    .ctrl-btn.power[aria-pressed="true"] {
+      background: rgba(73, 160, 120, 0.24);
+      border-color: var(--emerald);
+      color: #bff2da;
+    }
+    .power-symbol {
+      width: 13px;
+      height: 13px;
+      display: inline-block;
+      vertical-align: -2px;
+      margin-inline-end: 4px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .vol-readout {
+      text-align: center;
+      color: var(--gold);
+      font-size: 14px;
+      padding-top: 2px;
+    }
+    @media (max-width: 760px) {
+      .console {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        align-items: center;
+      }
+      .vol-readout { grid-column: span 4; }
+    }
+
+    .timer-box {
+      width: min(100%, 920px);
+      padding: 10px 18px;
+      border-radius: 16px;
+      border: 1px solid var(--gold-soft);
+      background: var(--panel);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .timer-label strong { color: var(--gold); }
+    .timer-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .t-btn {
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(216, 178, 110, 0.25);
+      background: #1b2420;
+      color: var(--cream);
+      cursor: pointer;
+    }
+    .t-btn[aria-pressed="true"] {
+      border-color: var(--gold);
+      background: #3b2f1d;
+      color: #ffe3b3;
+    }
+
+    .channels-bottom {
+      width: min(100%, 920px);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 2px;
+    }
+    @media (max-width: 760px) {
+      .channels-bottom {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-height: 150px;
+      }
+    }
+    .ch-btn {
+      min-height: 50px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(216, 178, 110, 0.26);
+      background: linear-gradient(145deg, #1b2521, #121815);
+      color: var(--cream);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 600;
+      transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .ch-btn:hover { transform: translateY(-1px); border-color: var(--gold); }
+    .ch-btn[aria-pressed="true"] {
+      border-color: var(--gold);
+      background: linear-gradient(145deg, #3c311f, #201b13);
+      color: #ffe3b3;
+      box-shadow: 0 0 22px rgba(216, 178, 110, 0.2);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .crt-effects { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="dhikr-header">
+    <p class="dhikr-text" id="rotatingPhrase">سبحان الله</p>
+  </header>
+
+  <main class="tv-frame is-off" id="tvFrame">
+    <section class="screen-shell" aria-label="شاشة التلاوة">
+      <div class="crt">
+        <div class="video-lock">
+          <div id="ytPlayer"></div>
+        </div>
+        <div class="yt-mask-top" aria-hidden="true"></div>
+        <div class="yt-mask-bottom" aria-hidden="true"></div>
+        <div class="channel-transition" id="channelTransition" aria-hidden="true">
+          <img src="quran-manahj-thumbnail.png" alt="" decoding="async" draggable="false" />
+        </div>
+        <div class="crt-effects" aria-hidden="true"></div>
+        <div class="click-shield" aria-hidden="true"></div>
+        <div class="off-overlay" aria-hidden="true"><div class="off-line"></div></div>
+      </div>
+    </section>
+
+    <aside class="console" aria-label="الأزرار الخارجية">
+      <button class="ctrl-btn power" id="powerBtn" type="button" aria-pressed="false">
+        <svg class="power-symbol" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2v9"></path>
+          <path d="M7.05 5.05a9 9 0 1 0 9.9 0"></path>
+        </svg>
+        <span id="powerText">متوقف</span>
+      </button>
+      <button class="ctrl-btn" id="muteBtn" type="button" aria-pressed="false">🔊 صوت</button>
+      <button class="ctrl-btn" id="volDown" type="button">− خفض</button>
+      <button class="ctrl-btn" id="volUp" type="button">+ رفع</button>
+      <div class="vol-readout" id="volText">70%</div>
+    </aside>
+  </main>
+
+  <section class="timer-box" aria-label="مؤقت الإغلاق">
+    <div class="timer-label">مؤقت الإغلاق: <strong id="timerText">غير مفعّل</strong></div>
+    <div class="timer-pills">
+      <button class="t-btn" type="button" data-min="15" aria-pressed="false">15 دقيقة</button>
+      <button class="t-btn" type="button" data-min="30" aria-pressed="false">30 دقيقة</button>
+      <button class="t-btn" type="button" data-min="60" aria-pressed="false">ساعة</button>
+      <button class="t-btn" type="button" data-min="0" aria-pressed="false">إلغاء</button>
+    </div>
+  </section>
+
+  <nav class="channels-bottom" aria-label="اختيار القارئ">
+    <button class="ch-btn" type="button" data-channel="minshawi" aria-pressed="false">المنشاوي</button>
+    <button class="ch-btn" type="button" data-channel="salah" aria-pressed="false">صلاح أبو خاطر</button>
+    <button class="ch-btn" type="button" data-channel="idris" aria-pressed="false">ادريس ابكر</button>
+    <button class="ch-btn" type="button" data-channel="husary_murattal" aria-pressed="false">الحصري (مرتل)</button>
+    <button class="ch-btn" type="button" data-channel="husary_mujawwad" aria-pressed="false">الحصري (مجود)</button>
+    <button class="ch-btn" type="button" data-channel="abdulbasit_murattal" aria-pressed="false">عبد الباسط عبد الصمد (مرتل)</button>
+    <button class="ch-btn" type="button" data-channel="abdulbasit_mujawwad" aria-pressed="false">عبد الباسط عبد الصمد (مجود)</button>
+    <button class="ch-btn" type="button" data-channel="yasser" aria-pressed="false">ياسر الدوسري</button>
+    <button class="ch-btn" type="button" data-channel="ali_jaber" aria-pressed="false">علي جابر</button>
+    <button class="ch-btn" type="button" data-channel="maher" aria-pressed="false">ماهر المعيقلي</button>
+    <button class="ch-btn" type="button" data-channel="ali_barrak" aria-pressed="false">علي البراق</button>
+    <button class="ch-btn" type="button" data-channel="saad" aria-pressed="false">سعد الغامدي</button>
+    <button class="ch-btn" type="button" data-channel="lahidan" aria-pressed="false">محمد اللحيدان</button>
+    <button class="ch-btn" type="button" data-channel="ayoub" aria-pressed="false">محمد ايوب</button>
+    <button class="ch-btn" type="button" data-channel="ajmi" aria-pressed="false">احمد العجمي</button>
+    <button class="ch-btn" type="button" data-channel="shuraim" aria-pressed="false">سعود الشريم</button>
+  </nav>
+
+  <script>
+    // جدول زمني ثابت (يمكن ملؤه بمدد حقيقية من YouTube Data API v3 أو استيراده من schedules.json)
+    const CHANNELS = {
+      minshawi: {
+        playlistId: "PLtw-yKamuH9t2uocC8ZFpZ0497u_ZDJMW",
+        epoch: Date.UTC(2026, 0, 1, 0, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      salah: {
+        playlistId: "PLAwFv2Pp2unyyX8kj0B15xHEBaSc0tFBI",
+        epoch: Date.UTC(2026, 0, 1, 0, 30, 0),
+        slotSeconds: 1800,
+        durations: []
+      },
+      idris: {
+        playlistId: "PLXcBwi6_gbD7_O6QRjRf25BuaSzFUWsji",
+        epoch: Date.UTC(2026, 0, 1, 1, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      husary_murattal: {
+        playlistId: "PLCF8985757D46B26E",
+        epoch: Date.UTC(2026, 0, 1, 1, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      husary_mujawwad: {
+        playlistId: "PLyZoZ-_Ib5HFEWieYJsgdB1t-KUQHfL4K",
+        epoch: Date.UTC(2026, 0, 1, 2, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      abdulbasit_murattal: {
+        playlistId: "PLF6C386A98BB20FC0",
+        epoch: Date.UTC(2026, 0, 1, 2, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      abdulbasit_mujawwad: {
+        playlistId: "PL0F80E1E017D4CB94",
+        epoch: Date.UTC(2026, 0, 1, 3, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      yasser: {
+        playlistId: "PL750117F9393D7F52",
+        epoch: Date.UTC(2026, 0, 1, 3, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ali_jaber: {
+        playlistId: "PLdhDqq38-utHs_o0MoiQw-DgJ6efoqF15",
+        epoch: Date.UTC(2026, 0, 1, 4, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      maher: {
+        playlistId: "PLD6F57DE736BB559F",
+        epoch: Date.UTC(2026, 0, 1, 4, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ali_barrak: {
+        playlistId: "PLqi7m5ZKUQDF1cxYIwPuRJbpb0NHKxF34",
+        epoch: Date.UTC(2026, 0, 1, 5, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      saad: {
+        playlistId: "PLCSv-dj2OJ5kgeDRCu0dXVOtPBirdIHGY",
+        epoch: Date.UTC(2026, 0, 1, 5, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      lahidan: {
+        playlistId: "PL46FAEC9F9AAA117C",
+        epoch: Date.UTC(2026, 0, 1, 6, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ayoub: {
+        playlistId: "PL6A664D1B30109FFD",
+        epoch: Date.UTC(2026, 0, 1, 6, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      ajmi: {
+        playlistId: "PL38CD8C4CE0833639",
+        epoch: Date.UTC(2026, 0, 1, 7, 0, 0),
+        slotSeconds: 1500,
+        durations: []
+      },
+      shuraim: {
+        playlistId: "PLCSv-dj2OJ5nWJiA-1Z53MI7cBB-A82Ky",
+        epoch: Date.UTC(2026, 0, 1, 7, 30, 0),
+        slotSeconds: 1500,
+        durations: []
+      }
+    };
+
+    const FALLBACK_PLAYLIST_LENGTH = 114;     // used only if the real playlist length is unknown
+    const SCHEDULES_STORAGE_KEY = "retro-tv-schedules-v1";
+    const SCHEDULE_FETCH_TIMEOUT_MS = 3000;   // give up fetching schedules.json after this
+    const SCHEDULE_WAIT_MS = 1500;            // max time a channel start waits for schedules.json
+    const LIST_POLL_MS = 400;                 // poll interval while the playlist loads
+    const LIST_POLL_MAX = 25;                 // ~10 s before the channel is considered failed
+    const SEEK_SETTLE_MS = 700;               // delay between playVideoAt and seekTo
+    const ERROR_WATCHDOG_MS = 8000;           // no PLAYING after a skip -> skip again
+    const RETRY_DELAY_MS = 20000;             // retry a failed channel after this
+
+    const tvFrame = document.getElementById("tvFrame");
+    const channelTransition = document.getElementById("channelTransition");
+    const transitionImage = channelTransition.querySelector("img");
+    const powerBtn = document.getElementById("powerBtn");
+    const powerText = document.getElementById("powerText");
+    const muteBtn = document.getElementById("muteBtn");
+    const volText = document.getElementById("volText");
+    const timerText = document.getElementById("timerText");
+    const rotatingPhrase = document.getElementById("rotatingPhrase");
+    const chButtons = [...document.querySelectorAll(".ch-btn")];
+    const tButtons = [...document.querySelectorAll(".t-btn")];
+
+    let schedules = readCachedSchedules();
+    let schedulesReady = false;
+
+    let player = null;
+    let playerReady = false;
+    let activeChannel = null;
+    let loadedChannel = null;
+    let isOn = false;
+    let isMuted = false;
+    let volume = 70;
+    let sleepEndTime = 0;
+    let sleepTickId = null;
+    let audioContext = null;
+    let switchSoundBuffer = null;
+
+    // Every asynchronous step carries the switchToken it was created under.
+    // Bumping switchToken (channel switch, power off) invalidates all of them.
+    let switchToken = 0;
+    const timers = { sync: null, hide: null, wait: null, watchdog: null, retry: null };
+    let waitingForCleanPlay = false;
+    let syncInFlight = false;
+    let lastKnownIndex = -1;
+    let errorSkipCount = 0;
+    let staleListSig = "";        // playlist signature of the previous channel (to ignore stale getPlaylist())
+    let appliedMuted = true;      // last mute state sent to YouTube (player starts muted)
+    let appliedVol = null;        // last volume sent to YouTube
+
+    /* ---------- transition image (safe fallback, no broken icon) ---------- */
+    function markTransitionImageLoaded() {
+      if (transitionImage.complete && transitionImage.naturalWidth > 0) {
+        transitionImage.classList.add("loaded");
+      }
+    }
+    transitionImage.addEventListener("load", markTransitionImageLoaded);
+    transitionImage.addEventListener("error", () => transitionImage.classList.remove("loaded"));
+    markTransitionImageLoaded();
+
+    /* ---------- guarded timers ---------- */
+    function clearTimer(name) {
+      if (timers[name] !== null) {
+        clearTimeout(timers[name]);
+        timers[name] = null;
+      }
+    }
+
+    function clearPendingTimers() {
+      Object.keys(timers).forEach(clearTimer);
+      syncInFlight = false;
+    }
+
+    function guardedTimer(name, delay, token, fn) {
+      clearTimer(name);
+      timers[name] = setTimeout(() => {
+        timers[name] = null;
+        if (token !== switchToken) return;
+        fn();
+      }, delay);
+    }
+
+    function endSync(token) {
+      if (token === switchToken) syncInFlight = false;
+    }
+
+    /* ---------- player helpers ---------- */
+    function callPlayer(method, ...args) {
+      if (!playerReady || !player || typeof player[method] !== "function") return undefined;
+      try {
+        return player[method](...args);
+      } catch {
+        return undefined;
+      }
+    }
+
+    function getList() {
+      const list = callPlayer("getPlaylist");
+      return Array.isArray(list) ? list : [];
+    }
+
+    function muteNow() {
+      callPlayer("mute");
+      appliedMuted = true;
+    }
+
+    /* ---------- schedules ---------- */
+    function selectRandomChannelOnBoot() {
+      const keys = Object.keys(CHANNELS);
+      const picked = keys[Math.floor(Math.random() * keys.length)];
+      activeChannel = picked;
+      chButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.channel === picked)));
+    }
+
+    function validScheduleData(data) {
+      if (!data || typeof data !== "object") return {};
+      return Object.fromEntries(
+        Object.entries(CHANNELS)
+          .map(([, channel]) => {
+            const durations = data[channel.playlistId];
+            const valid = Array.isArray(durations) &&
+              durations.length > 0 &&
+              durations.every((duration) => Number.isInteger(duration) && duration > 0);
+            return [channel.playlistId, valid ? durations : null];
+          })
+          .filter(([, durations]) => durations)
+      );
+    }
+
+    function readCachedSchedules() {
+      try {
+        return validScheduleData(JSON.parse(localStorage.getItem(SCHEDULES_STORAGE_KEY) || "{}"));
+      } catch {
+        return {};
+      }
+    }
+
+    // Loading schedules.json never touches playback: no token bump, no re-sync.
+    // New durations are picked up the next time a channel is started.
+    async function loadSchedules() {
+      const controller = new AbortController();
+      const abortId = setTimeout(() => controller.abort(), SCHEDULE_FETCH_TIMEOUT_MS);
+      try {
+        const response = await fetch("./schedules.json", { cache: "no-cache", signal: controller.signal });
+        if (!response.ok) throw new Error(`Schedule request failed: ${response.status}`);
+        const fetched = validScheduleData(await response.json());
+        schedules = { ...schedules, ...fetched };
+        try {
+          localStorage.setItem(SCHEDULES_STORAGE_KEY, JSON.stringify(schedules));
+        } catch {
+          // Storage may be unavailable; the fetched schedules still apply this session.
+        }
+      } catch {
+        // Use cached schedules, or the fixed slot duration if neither source is available.
+      } finally {
+        clearTimeout(abortId);
+        schedulesReady = true;
+      }
+    }
+
+    // Waits (token-guarded) until schedules are ready or the deadline passes.
+    function waitForSchedules(token, deadline, done) {
+      if (schedulesReady || Date.now() >= deadline) {
+        done();
+        return;
+      }
+      guardedTimer("wait", 100, token, () => waitForSchedules(token, deadline, done));
+    }
+
+    /* ---------- audio effects (Web Audio) ---------- */
+    function ensureAudio() {
+      if (!audioContext) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioContext = new AC();
+      }
+      if (audioContext && audioContext.state === "suspended") {
+        audioContext.resume().catch(() => {});
+      }
+    }
+
+    function playRemoteClick() {
+      ensureAudio();
+      if (!audioContext) return;
+      const now = audioContext.currentTime;
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.02);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+      osc.connect(gain).connect(audioContext.destination);
+      osc.start(now);
+      osc.stop(now + 0.03);
+    }
+
+    function buildSwitchSoundBuffer() {
+      const duration = 0.65;
+      const buffer = audioContext.createBuffer(1, Math.floor(audioContext.sampleRate * duration), audioContext.sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < data.length; i++) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.04 * white) / 1.04;
+        const env = Math.sin((i / data.length) * Math.PI);
+        data[i] = lastOut * 2.2 * env;
+      }
+      return buffer;
+    }
+
+    function playTvSwitchSound() {
+      ensureAudio();
+      if (!audioContext) return;
+      const now = audioContext.currentTime;
+      const duration = 0.65;
+      if (!switchSoundBuffer) switchSoundBuffer = buildSwitchSoundBuffer();
+      const source = audioContext.createBufferSource();
+      const filter = audioContext.createBiquadFilter();
+      const gain = audioContext.createGain();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(380, now);
+      filter.Q.setValueAtTime(0.7, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.09, now + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      source.buffer = switchSoundBuffer;
+      source.connect(filter).connect(gain).connect(audioContext.destination);
+      source.start(now);
+    }
+
+    /* ---------- CRT transition ---------- */
+    function showChannelTransition(withSound = true) {
+      clearTimer("hide");
+      waitingForCleanPlay = true;
+      channelTransition.classList.add("active");
+      if (withSound) playTvSwitchSound();
+    }
+
+    function scheduleHideTransition(delay = 1600, token = switchToken) {
+      guardedTimer("hide", delay, token, () => {
+        if (!isOn) return;
+        waitingForCleanPlay = false;
+        channelTransition.classList.remove("active");
+      });
+    }
+
+    /* ---------- YouTube volume/mute (only sends changes) ---------- */
+    function applyAudio() {
+      volText.textContent = `${volume}%`;
+      muteBtn.setAttribute("aria-pressed", String(isMuted));
+      muteBtn.textContent = isMuted ? "🔇 مكتوم" : "🔊 صوت";
+      if (!playerReady || !player) return;
+      const shouldPlaySound = isOn && !isMuted && volume > 0 && !syncInFlight;
+      if (shouldPlaySound) {
+        if (appliedMuted !== false) {
+          callPlayer("unMute");
+          appliedMuted = false;
+        }
+        if (appliedVol !== volume) {
+          callPlayer("setVolume", volume);
+          appliedVol = volume;
+        }
+      } else if (appliedMuted !== true) {
+        callPlayer("mute");
+        appliedMuted = true;
+      }
+    }
+
+    /* ---------- live-slot calculation ---------- */
+    // listLength must be the REAL playlist length. Falls back to the saved schedule
+    // length, then to FALLBACK_PLAYLIST_LENGTH, only if it is unknown.
+    function computeDeterministicSlot(channelKey, listLength) {
+      const ch = CHANNELS[channelKey];
+      const savedDurations = schedules[ch.playlistId];
+      const count = Math.max(
+        1,
+        listLength > 0 ? listLength : (savedDurations ? savedDurations.length : FALLBACK_PLAYLIST_LENGTH)
+      );
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - ch.epoch) / 1000));
+      const durations = savedDurations && savedDurations.length === count
+        ? savedDurations
+        : Array(count).fill(ch.slotSeconds);
+      const cycleSeconds = durations.reduce((total, duration) => total + duration, 0);
+      let cyclePosition = elapsedSec % cycleSeconds;
+      for (let index = 0; index < durations.length; index += 1) {
+        if (cyclePosition < durations[index]) {
+          return { index, seek: cyclePosition };
+        }
+        cyclePosition -= durations[index];
+      }
+      return { index: 0, seek: 0 };
+    }
+
+    function failChannel(channelKey, token) {
+      endSync(token);
+      if (token !== switchToken) return;
+      showChannelTransition(false);
+      loadedChannel = null; // force a clean reload on retry
+      applyAudio();
+      guardedTimer("retry", RETRY_DELAY_MS, token, () => {
+        if (isOn && activeChannel === channelKey) startChannel(channelKey, false);
+      });
+    }
+
+    // Runs once per channel start, after the REAL playlist is available: one jump, one seek.
+    function syncToLiveSlot(channelKey, token, attempt = 0) {
+      if (token !== switchToken || !isOn || !playerReady || loadedChannel !== channelKey) {
+        endSync(token);
+        return;
+      }
+
+      const list = getList();
+      const stale = staleListSig && list.join(",") === staleListSig;
+      if (!list.length || stale) {
+        if (attempt < LIST_POLL_MAX) {
+          guardedTimer("sync", LIST_POLL_MS, token, () => syncToLiveSlot(channelKey, token, attempt + 1));
+        } else {
+          failChannel(channelKey, token);
+        }
+        return;
+      }
+      staleListSig = "";
+
+      const startedAt = Date.now();
+      const slot = computeDeterministicSlot(channelKey, list.length);
+      const currentIndex = callPlayer("getPlaylistIndex");
+
+      if (currentIndex !== slot.index) {
+        callPlayer("playVideoAt", slot.index);
+      } else {
+        callPlayer("playVideo");
+      }
+
+      guardedTimer("sync", SEEK_SETTLE_MS, token, () => {
+        const realDur = callPlayer("getDuration") || 0;
+        const wanted = slot.seek + (Date.now() - startedAt) / 1000;
+        const maxSeek = realDur > 10 ? Math.max(0, realDur - 5) : wanted;
+        callPlayer("seekTo", Math.floor(Math.min(wanted, maxSeek)), true);
+        lastKnownIndex = slot.index;
+        syncInFlight = false;
+        callPlayer("playVideo");
+        applyAudio();
+        if (waitingForCleanPlay && callPlayer("getPlayerState") === YT.PlayerState.PLAYING) {
+          scheduleHideTransition(1600, token);
+        }
+      });
+    }
+
+    function beginPlayback(channelKey, token) {
+      if (token !== switchToken || !isOn) return;
+
+      // Same playlist already loaded (e.g. after power off/on): just re-sync to the live slot.
+      if (loadedChannel === channelKey && getList().length > 0) {
+        syncToLiveSlot(channelKey, token, 0);
+        return;
+      }
+
+      staleListSig = loadedChannel && loadedChannel !== channelKey ? getList().join(",") : "";
+      loadedChannel = channelKey;
+      lastKnownIndex = -1;
+      appliedMuted = null;
+      muteNow();
+      callPlayer("cuePlaylist", {
+        list: CHANNELS[channelKey].playlistId,
+        listType: "playlist",
+        index: 0
+      });
+      callPlayer("setLoop", true);
+      guardedTimer("sync", 900, token, () => syncToLiveSlot(channelKey, token, 0));
+    }
+
+    function startChannel(channelKey, withSound = true) {
+      if (!isOn || !CHANNELS[channelKey]) return;
+      const token = ++switchToken;
+      clearPendingTimers();
+      errorSkipCount = 0;
+      showChannelTransition(withSound);
+
+      if (!playerReady || !player) return; // onReady will start the channel
+
+      syncInFlight = true;
+      muteNow();
+      waitForSchedules(token, Date.now() + SCHEDULE_WAIT_MS, () => beginPlayback(channelKey, token));
+    }
+
+    /* ---------- error resilience ---------- */
+    function skipBadVideo(token) {
+      if (token !== switchToken || !isOn || !loadedChannel) return;
+      const list = getList();
+      if (!list.length) return; // playlist not loaded yet; the load poll handles failure
+
+      clearTimer("sync");
+      syncInFlight = false;
+      showChannelTransition(false);
+
+      if (errorSkipCount >= Math.max(1, list.length)) {
+        failChannel(loadedChannel, token); // every video failed: stop skipping, retry later
+        return;
+      }
+      errorSkipCount += 1;
+
+      const current = callPlayer("getPlaylistIndex");
+      const next = ((typeof current === "number" && current >= 0 ? current : -1) + 1) % list.length;
+      callPlayer("playVideoAt", next);
+      applyAudio();
+      guardedTimer("watchdog", ERROR_WATCHDOG_MS, token, () => {
+        const state = callPlayer("getPlayerState");
+        if (state !== YT.PlayerState.PLAYING) skipBadVideo(token);
+      });
+    }
+
+    /* ---------- user actions ---------- */
+    function switchChannel(key) {
+      if (!CHANNELS[key]) return;
+      playRemoteClick();
+      if (key === activeChannel) return; // already selected: safe no-op
+
+      activeChannel = key;
+      chButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.channel === key)));
+      if (!isOn) return;
+      startChannel(key);
+    }
+
+    function powerOn() {
+      if (isOn) return;
+      isOn = true;
+      tvFrame.classList.remove("is-off");
+      powerBtn.setAttribute("aria-pressed", "true");
+      powerText.textContent = "تشغيل";
+      startChannel(activeChannel, true);
+      applyAudio();
+    }
+
+    function powerOff() {
+      if (!isOn) return;
+      playTvSwitchSound();
+      isOn = false;
+      switchToken += 1;      // invalidates every pending async step
+      clearPendingTimers();
+      waitingForCleanPlay = false;
+      channelTransition.classList.remove("active");
+      tvFrame.classList.add("is-off");
+      powerBtn.setAttribute("aria-pressed", "false");
+      powerText.textContent = "متوقف";
+      muteNow();
+      callPlayer("pauseVideo");
+      clearSleepTimer();
+      applyAudio();
+    }
+
+    function clearSleepTimer() {
+      if (sleepTickId !== null) {
+        clearInterval(sleepTickId);
+        sleepTickId = null;
+      }
+      sleepEndTime = 0;
+      tButtons.forEach((b) => b.setAttribute("aria-pressed", "false"));
+      timerText.textContent = "غير مفعّل";
+    }
+
+    function setSleepTimer(minutes) {
+      clearSleepTimer();
+      if (!minutes || minutes <= 0) return;
+
+      sleepEndTime = Date.now() + minutes * 60 * 1000;
+      tButtons.forEach((b) => {
+        b.setAttribute("aria-pressed", String(Number(b.dataset.min) === minutes));
+      });
+
+      const updateTimer = () => {
+        const remainingMs = sleepEndTime - Date.now();
+        if (remainingMs <= 0) {
+          clearSleepTimer();
+          powerOff();
+          return;
+        }
+        const totalSec = Math.ceil(remainingMs / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        timerText.textContent = `${mins}:${String(secs).padStart(2, "0")}`;
+      };
+
+      updateTimer();
+      sleepTickId = setInterval(updateTimer, 1000);
+    }
+
+    chButtons.forEach((b) => b.addEventListener("click", () => switchChannel(b.dataset.channel)));
+    tButtons.forEach((b) => b.addEventListener("click", () => {
+      playRemoteClick();
+      setSleepTimer(Number(b.dataset.min));
+    }));
+    powerBtn.addEventListener("click", () => {
+      playRemoteClick();
+      isOn ? powerOff() : powerOn();
+    });
+    muteBtn.addEventListener("click", () => {
+      playRemoteClick();
+      isMuted = !isMuted;
+      applyAudio();
+    });
+    document.getElementById("volDown").addEventListener("click", () => {
+      playRemoteClick();
+      volume = Math.max(0, volume - 10);
+      if (volume > 0) isMuted = false;
+      applyAudio();
+    });
+    document.getElementById("volUp").addEventListener("click", () => {
+      playRemoteClick();
+      volume = Math.min(100, volume + 10);
+      isMuted = false;
+      applyAudio();
+    });
+
+    /* ---------- YouTube player ---------- */
+    window.onYouTubeIframeAPIReady = function onYouTubeIframeAPIReady() {
+      player = new YT.Player("ytPlayer", {
+        host: "https://www.youtube-nocookie.com",
+        playerVars: {
+          mute: 1,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          iv_load_policy: 3,
+          modestbranding: 1,
+          rel: 0,
+          playsinline: 1,
+          loop: 1
+        },
+        events: {
+          onReady: () => {
+            playerReady = true;
+            appliedMuted = true;
+            appliedVol = null;
+            callPlayer("setLoop", true);
+            applyAudio();
+            if (isOn) startChannel(activeChannel, false);
+          },
+          onStateChange: (event) => {
+            const state = event.data;
+            const playing = state === YT.PlayerState.PLAYING;
+
+            // Safety net: nothing may play while the TV is off.
+            if (!isOn) {
+              if (playing || state === YT.PlayerState.BUFFERING) {
+                muteNow();
+                callPlayer("pauseVideo");
+              }
+              return;
+            }
+
+            if (playing) {
+              clearTimer("watchdog");
+              errorSkipCount = 0;
+              applyAudio();
+              const currentIdx = callPlayer("getPlaylistIndex");
+              let trackChanged = false;
+              if (typeof currentIdx === "number" && currentIdx !== -1 &&
+                  lastKnownIndex !== -1 && currentIdx !== lastKnownIndex && !syncInFlight) {
+                showChannelTransition(false);
+                trackChanged = true;
+                scheduleHideTransition(900, switchToken);
+              }
+              if (typeof currentIdx === "number" && currentIdx !== -1) lastKnownIndex = currentIdx;
+              if (waitingForCleanPlay && !syncInFlight && !trackChanged) {
+                scheduleHideTransition(1600, switchToken);
+              }
+            }
+          },
+          onError: () => {
+            skipBadVideo(switchToken);
+          }
+        }
+      });
+    };
+
+    selectRandomChannelOnBoot();
+    loadSchedules();
+    const phrases = ["سبحان الله", "الحمد لله", "لا إله إلا الله", "الله أكبر"];
+    function updatePhrase() {
+      rotatingPhrase.textContent = phrases[Math.floor(Date.now() / 30000) % phrases.length];
+    }
+    updatePhrase();
+    setInterval(updatePhrase, 30000);
+    applyAudio();
+
+    const apiScript = document.createElement("script");
+    apiScript.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(apiScript);
+  </script>
+</body>
+</html>
